@@ -1145,7 +1145,7 @@ async function renderAccount() {
     ? services.map((service) => `
       <div class="service-card">
         <div class="service-card-head">
-          <div><h3>${esc(service.name)}</h3><p>${esc(service.service_no)} · ${service.ip_assigned ? 'IP 已分配（不对外展示）' : 'IP 待分配'}</p></div>
+          <div><h3>${esc(service.name)}</h3><p>${esc(service.service_no)} · ${esc(service.ip_address ? service.ip_address.split(/\s*,\s*/).join(' / ') : 'IP 待分配')}</p></div>
           <span class="status-pill ${service.status === 'active' ? 'success' : 'warning'}">${statusText(service.status)}</span>
         </div>
         <div class="service-specs">${accountSpecs(service.specs)}</div>
