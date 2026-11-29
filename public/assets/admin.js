@@ -33,7 +33,6 @@ const PAGE_META = {
   '/admin/settings': ['系统设置', '系统设置', '站点身份、交易与支付配置'],
   '/admin/logs': ['审计日志', '审计日志', '后台操作与接口调用记录'],
   '/admin/tasks': ['异步任务', '异步任务', '服务重启、命令执行与 agent 回报'],
-  '/admin/leads': ['销售线索', '销售线索', '官网购买咨询与部署需求'],
 };
 
 const NAV = [
@@ -64,7 +63,6 @@ const NAV = [
     items: [
       { path: '/admin/notifications', label: '通知设置', icon: 'bell' },
       { path: '/admin/suppliers', label: '上下游配置', icon: 'plug' },
-      { path: '/admin/leads', label: '销售线索', icon: 'megaphone' },
       { path: '/admin/tasks', label: '异步任务', icon: 'activity' },
       { path: '/admin/settings', label: '系统设置', icon: 'settings' },
       { path: '/admin/logs', label: '审计日志', icon: 'clock' },
@@ -171,7 +169,6 @@ export async function renderAdminRoute(root, path) {
     else if (path === '/admin/suppliers') await suppliersPage();
     else if (path === '/admin/settings') await settingsPage();
     else if (path === '/admin/tasks') await tasksAdminPage();
-    else if (path === '/admin/leads') await leadsAdminPage();
     else if (path === '/admin/logs') await logsPage();
     else {
       document.getElementById('admin-content').innerHTML = `<div class="empty">${icon('warning', 26)}<h3>页面不存在</h3><p>返回概览继续操作。</p><a href="/admin" class="btn btn-primary btn-sm" style="margin-top:12px">返回概览</a></div>`;
@@ -1936,49 +1933,6 @@ async function tasksAdminPage() {
         toast('接入命令已复制', 'success');
       } catch {
         toast('复制失败，请手动选择', 'error');
-      }
-    });
-  });
-}
-
-
-async function leadsAdminPage() {
-  const data = await api('/api/admin/leads');
-  const leads = data.leads || [];
-  const statusLabel = { new: '新线索', contacted: '已联系', closed: '已关闭' };
-  const statusPill = (status) => `<span class="status-pill ${status === 'new' ? 'warning' : status === 'contacted' ? 'success' : ''}">${statusLabel[status] || status}</span>`;
-  setContent(`
-    ${pageHead('销售线索', '官网购买咨询提交后写入这里。联系客户后更新状态，避免重复跟进。', `<a href="/admin/leads" class="btn btn-outline">${icon('refresh', 13)} 刷新</a><a href="/contact" target="_blank" class="btn btn-outline">查看购买页</a>`, 'SALES / LEADS')}
-    <div class="metrics">
-      <div class="metric"><div class="metric-label">全部线索</div><div class="metric-value">${leads.length}<small>条</small></div><div class="metric-foot">ALL LEADS</div></div>
-      <div class="metric"><div class="metric-label">待联系</div><div class="metric-value">${leads.filter((l) => l.status === 'new').length}<small>条</small></div><div class="metric-foot">NEW</div></div>
-      <div class="metric"><div class="metric-label">已联系</div><div class="metric-value">${leads.filter((l) => l.status === 'contacted').length}<small>条</small></div><div class="metric-foot">CONTACTED</div></div>
-      <div class="metric"><div class="metric-label">已关闭</div><div class="metric-value">${leads.filter((l) => l.status === 'closed').length}<small>条</small></div><div class="metric-foot">CLOSED</div></div>
-    </div>
-    <div class="panel">
-      <div class="data-table-wrap"><table class="data-table"><thead><tr><th>状态</th><th>客户</th><th>联系方式</th><th>公司</th><th>意向</th><th>需求</th><th>时间</th><th>操作</th></tr></thead><tbody>
-        ${leads.map((lead) => `<tr>
-          <td>${statusPill(lead.status)}</td>
-          <td><span class="strong">${esc(lead.name)}</span></td>
-          <td class="num">${esc(lead.contact)}</td>
-          <td>${esc(lead.company || '—')}</td>
-          <td><span class="tag">${esc(lead.plan || '未选择')}</span></td>
-          <td style="white-space:normal;max-width:320px">${esc(lead.message || '—')}</td>
-          <td class="num">${formatDate(lead.created_at)}</td>
-          <td><div class="actions"><button data-lead-status="contacted" data-lead-id="${lead.id}">标记已联系</button><button data-lead-status="closed" data-lead-id="${lead.id}">关闭</button></div></td>
-        </tr>`).join('') || `<tr><td colspan="8">${empty('还没有购买咨询', '官网 /contact 提交后会显示在这里。')}</td></tr>`}
-      </tbody></table></div>
-      <div class="panel-foot"><span>${leads.length} 条线索</span><span>SALES LEADS</span></div>
-    </div>
-  `);
-  document.querySelectorAll('[data-lead-status]').forEach((button) => {
-    button.addEventListener('click', async () => {
-      try {
-        await api(`/api/admin/leads/${button.dataset.leadId}`, { method: 'PUT', body: { status: button.dataset.leadStatus } });
-        toast('线索状态已更新', 'success');
-        await leadsAdminPage();
-      } catch (error) {
-        toast(error.message, 'error');
       }
     });
   });

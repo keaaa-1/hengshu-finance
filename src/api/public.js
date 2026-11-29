@@ -2,7 +2,6 @@ import {
   HttpError,
   addDuration,
   addMinutes,
-  clientIp,
   fail,
   formatMoney,
   int,
@@ -59,7 +58,6 @@ export async function handlePublic(request, env, ctx, url, path) {
 
   if (path === '/api/home' && method === 'GET') return home(db);
 
-  if (path === '/api/leads' && method === 'POST') return createLead(db, request);
 
   if (path === '/api/catalog' && method === 'GET') return catalog(db, url);
 
@@ -105,33 +103,6 @@ export async function handlePublic(request, env, ctx, url, path) {
   if (agentResultMatch && method === 'POST') return agentTaskResult(db, request, int(agentResultMatch[1]));
 
   return null;
-}
-
-async function createLead(db, request) {
-  const body = await readJson(request);
-  if (str(body.website, 100)) return ok({ received: true });
-  const name = str(body.name, 80);
-  const contact = str(body.contact, 160);
-  if (!name || !contact) throw new HttpError('请填写称呼与联系方式', 422);
-  const ip = clientIp(request);
-  const recent = await db
-    .prepare("SELECT COUNT(*) AS n FROM leads WHERE ip = ? AND created_at > datetime('now','-1 hour')")
-    .bind(ip)
-    .first();
-  if ((recent?.n || 0) >= 5) throw new HttpError('提交过于频繁，请稍后再试', 429);
-  await db
-    .prepare('INSERT INTO leads (name, contact, company, plan, message, ip, source) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .bind(
-      name,
-      contact,
-      str(body.company, 120) || null,
-      str(body.plan, 80) || null,
-      str(body.message, 2000) || null,
-      ip,
-      str(body.source, 40) || 'official',
-    )
-    .run();
-  return ok({ received: true }, 201);
 }
 
 async function home(db) {

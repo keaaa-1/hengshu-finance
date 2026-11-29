@@ -1,12 +1,13 @@
 # 衡枢财务系统
 
-一个可以直接部署到 **Cloudflare Workers + D1** 的 IDC 销售与财务平台。官方网站销售的是**衡枢财务系统软件与部署服务**，不是服务器；IDC 商城只是官网中的在线演示：
+一个可以直接部署到 **Cloudflare Workers + D1** 的 IDC 销售与财务平台。官方网站提供**衡枢财务系统源码下载与在线演示**，不销售服务器；IDC 商城只是官网中的在线演示：
 
-- 官网：`/`，销售衡枢财务系统的落地页，含产品能力、部署方式、版本价格、购买咨询与在线演示入口。
-- 购买咨询：`/contact`，提交部署需求与意向版本，写入后台销售线索。
+- 官网：`/`，衡枢财务系统下载站，含产品能力、部署方式、开源下载与在线演示入口。
+- 下载：GitHub ZIP / 源码，免费下载，自行部署到 Cloudflare。
+- 在线演示：`/machines`，演示站与官网明确分开。
 - 商城：`/shop`、`/machines`、`/product/*`，按产品原型重做。
 - 用户中心：`/account`，客户 IP 不对外展示。
-- 运营后台：`/admin`，机器、IP 池、订单、账单、模板、通知、上下游、销售线索与异步任务。
+- 运营后台：`/admin`，机器、IP 池、订单、账单、模板、通知、上下游与异步任务。
 
 线上地址：**<https://hengshu.subdns.cc>**  
 GitHub：**<https://github.com/keaaa-1/hengshu-finance>**
@@ -43,7 +44,6 @@ GitHub：**<https://github.com/keaaa-1/hengshu-finance>**
 - 机器控制：每台机器可独立开启“允许客户重启”和“允许客户执行命令”。
 - 商品分组：两级分组，例如 `云服务器 → 香港云服务器`。
 - 订单：按状态筛选、搜索、查看详情、标记已支付、取消、退款、推送上游。
-- 销售线索：官网购买咨询写入后台，可标记已联系 / 已关闭。
 - 账单发票：订单支付后自动生成。
 - 客户账户：查看消费、服务、登录时间，启用 / 停用账户。
 - 优惠码：百分比 / 固定金额、最低消费、使用次数、每用户次数、分组 / 商品范围、有效期。
@@ -311,8 +311,7 @@ curl -fsSL https://hengshu.subdns.cc/agent.sh | sudo sh -s -- \
 │  ├─ 0002_seed.sql          # 演示数据
 │  ├─ 0003_ip_pool.sql       # 多 IP 池
 │  ├─ 0004_service_controls.sql # 服务控制 / 异步任务
-│  ├─ 0005_control_seed.sql  # 控制权限补充
-│  └─ 0006_leads.sql          # 官网销售线索
+│  └─ 0005_control_seed.sql  # 控制权限补充
 ├─ public/
 │  ├─ index.html             # SPA 入口
 │  ├─ favicon.svg
@@ -364,7 +363,6 @@ curl -fsSL https://hengshu.subdns.cc/agent.sh | sudo sh -s -- \
 | `upstream_products` | 同步到的上游商品缓存 |
 | `notifications` | 邮件 / 短信发送记录 |
 | `audit_logs` | 后台操作审计 |
-| `leads` | 官网购买咨询 / 销售线索 |
 
 ---
 

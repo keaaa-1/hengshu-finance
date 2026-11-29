@@ -151,10 +151,6 @@ export async function handleAdmin(request, env, ctx, url, path) {
   if (sub === '/notifications' && method === 'GET') return listNotifications(db);
   if (sub === '/notifications/test' && method === 'POST') return sendTest(db, request, user);
 
-  if (sub === '/leads' && method === 'GET') return listLeads(db);
-  const leadId = routeId(sub, '/leads');
-  if (leadId && method === 'PUT') return updateLead(db, request, user, leadId);
-
   if (sub === '/logs' && method === 'GET') return listLogs(db, url);
 
   if (sub === '/tasks' && method === 'GET') return listServiceTasksAdmin(db, url);
@@ -1129,21 +1125,6 @@ async function listServiceTasksAdmin(db, url) {
   sql += ' ORDER BY t.id DESC LIMIT 200';
   const { results } = await db.prepare(sql).bind(...binds).all();
   return ok({ tasks: results || [] });
-}
-
-async function listLeads(db) {
-  const { results } = await db.prepare('SELECT * FROM leads ORDER BY id DESC LIMIT 200').all();
-  return ok({ leads: results || [] });
-}
-
-async function updateLead(db, request, user, id) {
-  const lead = await db.prepare('SELECT * FROM leads WHERE id = ?').bind(id).first();
-  if (!lead) throw new HttpError('线索不存在', 404);
-  const body = await readJson(request);
-  const status = ['new', 'contacted', 'closed'].includes(body.status) ? body.status : 'new';
-  await db.prepare('UPDATE leads SET status = ? WHERE id = ?').bind(status, id).run();
-  await audit(db, request, user, 'lead.status', 'lead', id, `线索 ${lead.name} 状态变更为 ${status}`);
-  return ok({ status });
 }
 
 async function listLogs(db, url) {

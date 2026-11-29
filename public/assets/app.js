@@ -169,15 +169,16 @@ function lineIcon(name) {
 async function renderOfficialHome() {
   await loadBootstrap();
   const site = state.site || {};
+  const downloadUrl = `${GITHUB_URL}/archive/refs/heads/main.zip`;
   document.body.className = 'official-body';
-  document.title = '衡枢财务系统官网 · 售卖可部署的 IDC 业务系统';
+  document.title = '衡枢财务 · 轻量开源 IDC 系统 · Cloudflare Workers 原生部署';
   const features = [
-    ['cloud', 'Cloudflare 原生', '一个 Worker 承载官网、商城、用户中心与后台；静态资源走 Workers Assets，不需要服务器和容器。'],
-    ['database', 'D1 财务账本', '机器、IP 池、订单、发票、服务与优惠统一进入 D1。金额以分存储，支付、退款和库存都有记录。'],
-    ['box', '机器与 IP 池', '云服务器 / 虚拟主机 / 实体服务器三种交付形态；一台机器可维护多个 IP，按购买数量自动分配。'],
-    ['ticket', '优惠与活动', '优惠码、固定金额、折扣、使用范围、最低消费与自动匹配的活动政策，前后台都能配置。'],
-    ['plug', '魔方财务上下游', '支持魔方财务与自定义 HTTP，供应商连通测试、商品同步、订单推送都有操作记录。'],
-    ['activity', '异步任务与 agent', '重启、执行命令进入任务队列，服务器 agent 拉取执行；Cloudflare Cron 清理超时任务。'],
+    ['cloud', 'Workers 原生', '零服务器运维。代码运行在全球边缘，自动扩缩容，按请求计费，闲时成本趋近于零。'],
+    ['database', 'D1 内置计费', '基于 D1 SQLite 构建。机器、IP 池、周期售价、订单与发票模型开箱即用。'],
+    ['box', '机器与 IP 池', '云服务器 / 虚拟主机 / 实体服务器三种交付形态；一台机器可维护多个 IP，按数量分配。'],
+    ['plug', '魔方财务上下游', '支持魔方财务与自定义 HTTP，连通测试、商品同步、订单推送都有记录。'],
+    ['activity', '异步任务队列', '客户重启与命令任务进入队列，服务器 agent 拉取执行；Cron 清理超时任务。'],
+    ['layout', '模板与主题', '站点模板、邮件模板、短信模板与机器预设都可以在后台配置。'],
   ].map(([iconName, title, copy]) => `<div class="off-feature">
     <div class="off-feature-icon">${icon(iconName, 25)}</div>
     <h3>${title}</h3><p>${copy}</p>
@@ -189,30 +190,28 @@ async function renderOfficialHome() {
         <nav class="off-navbar">
           <a class="off-logo" href="/">
             <span class="off-logo-symbol">衡枢</span>
-            <span class="off-logo-text">财务系统 <span>IDC 业务系统 · 官方网站</span></span>
+            <span class="off-logo-text">财务系统 <span>IDC · 轻量开源</span></span>
           </a>
           <div class="off-nav-links">
-            <a href="#features">产品能力</a>
-            <a href="#deploy">部署方式</a>
-            <a href="#pricing">版本价格</a>
-            <a href="#demo">在线演示</a>
-            <a href="/contact">购买咨询</a>
+            <a href="#features">特性</a>
+            <a href="#deploy">部署</a>
+            <a href="#opensource">开源</a>
+            <a href="/machines">在线演示</a>
+            <a href="${downloadUrl}" target="_blank" rel="noopener">下载系统</a>
           </div>
           <a class="off-cf-badge" href="/status">${icon('activity', 13)} Workers Ready</a>
         </nav>
 
-        <div class="off-disclaimer">这里是「衡枢财务系统」官方网站，销售的是 IDC 业务系统软件与部署服务。在线演示中的机器、订单、账号均为演示数据。</div>
-
         <section class="off-hero">
           <div class="off-hero-left">
-            <div class="off-highlight">IDC 业务系统 · CLOUDFLARE WORKERS 原生</div>
-            <h1>把 IDC 的生意，<br>做成一套系统。</h1>
-            <div class="off-subhead">衡枢财务系统覆盖机器与 IP 库存、商品分组、周期售价、订单支付、发票、优惠活动、上下游和异步任务。基于 Workers + D1 + Assets，<code>wrangler deploy</code> 即可上线。</div>
+            <div class="off-highlight">CLOUDFLARE WORKERS 原生部署</div>
+            <h1>跑在边缘的<br>IDC 财务系统</h1>
+            <div class="off-subhead">基于 Workers + D1 + Assets 构建。无需自备服务器，下载源码后 <code>wrangler deploy</code> 一键上线，全球边缘节点即开即用。</div>
             <div class="off-hero-actions">
-              <a href="/contact" class="off-primary-btn">购买 / 咨询方案 →</a>
-              <a href="/machines" class="off-secondary-btn">在线演示 IDC 系统</a>
+              <a href="${downloadUrl}" class="off-primary-btn" target="_blank" rel="noopener">下载系统 ZIP →</a>
+              <a href="/machines" class="off-secondary-btn">在线演示 →</a>
             </div>
-            <div class="off-hero-note">软件购买与部署咨询：${esc(site.support_email || 'support@hengshu.cn')} · ${esc(site.support_phone || '')}</div>
+            <div class="off-hero-note">Apache 2.0 开源 · 免费下载 · 可自行部署到 Cloudflare 账号</div>
           </div>
           <div class="off-hero-right">
             <div class="off-terminal-head"><span></span><span></span><span></span></div>
@@ -231,16 +230,16 @@ async function renderOfficialHome() {
         </section>
 
         <section class="off-features" id="features">
-          <div class="off-section-title">// 产品能力</div>
+          <div class="off-section-title">// 核心特性</div>
           <div class="off-feature-grid">${features}</div>
         </section>
 
         <section class="off-deploy" id="deploy">
-          <div class="off-section-title">// 部署方式</div>
+          <div class="off-section-title">// 三步部署到 Cloudflare Workers</div>
           <div class="off-deploy-steps">
-            <div class="off-step"><div class="off-step-num">01</div><h4>准备 Cloudflare 账号</h4><p>安装 Wrangler 并登录，准备一个可用的域名：</p><code>npm i -g wrangler &amp;&amp; wrangler login</code></div>
-            <div class="off-step"><div class="off-step-num">02</div><h4>创建 D1 并迁移</h4><p>创建数据库，执行结构与演示数据迁移：</p><code>wrangler d1 create hengshu-idc</code><code>wrangler d1 migrations apply hengshu-idc --remote</code></div>
-            <div class="off-step"><div class="off-step-num">03</div><h4>部署与绑定域名</h4><p>填写 database_id，部署后绑定自己的域名：</p><code>wrangler deploy</code><code>你的域名 → Custom Domain</code></div>
+            <div class="off-step"><div class="off-step-num">01</div><h4>准备账号与 CLI</h4><p>注册 Cloudflare 账号，安装 Wrangler 并登录：</p><code>npm i -g wrangler &amp;&amp; wrangler login</code></div>
+            <div class="off-step"><div class="off-step-num">02</div><h4>创建 D1 与迁移</h4><p>创建数据库并执行结构与演示数据：</p><code>wrangler d1 create hengshu-idc</code><code>wrangler d1 migrations apply hengshu-idc --remote</code></div>
+            <div class="off-step"><div class="off-step-num">03</div><h4>部署</h4><p>填写 database_id 后发布，绑定自己的域名：</p><code>wrangler deploy</code><code>你的域名 → Custom Domain</code></div>
           </div>
           <div class="off-wrangler">
             <div><i># wrangler.jsonc</i></div>
@@ -257,34 +256,6 @@ async function renderOfficialHome() {
           </div>
         </section>
 
-        <section class="off-pricing" id="pricing">
-          <div class="off-section-title">// 版本与购买</div>
-          <div class="off-price-grid">
-            <div class="off-price-card">
-              <div class="off-price-head"><h3>社区版</h3><span>开源</span></div>
-              <div class="off-price-value">¥0<small> / 永久</small></div>
-              <p>适合开发者自行部署与二次开发。</p>
-              <ul><li>Apache 2.0 源代码</li><li>Cloudflare Workers + D1</li><li>GitHub 文档与 issue</li><li>自行部署与维护</li></ul>
-              <a href="${GITHUB_URL}" target="_blank" rel="noopener" class="off-price-btn">查看 GitHub</a>
-            </div>
-            <div class="off-price-card featured">
-              <div class="off-price-head"><h3>商业版</h3><span>推荐</span></div>
-              <div class="off-price-value">联系报价</div>
-              <p>适合正式经营的 IDC 团队，部署到自己的域名。</p>
-              <ul><li>去品牌 / 私有部署</li><li>邮件支持与升级协助</li><li>1 次上线配置协助</li><li>商业使用授权</li></ul>
-              <a href="/contact?plan=business" class="off-price-btn dark">提交购买咨询</a>
-            </div>
-            <div class="off-price-card">
-              <div class="off-price-head"><h3>企业版</h3><span>定制</span></div>
-              <div class="off-price-value">联系报价</div>
-              <p>适合有上下游、自动化交付与定制流程的业务。</p>
-              <ul><li>魔方财务 / 自定义接口对接</li><li>服务器 agent 与任务流程</li><li>定制模块与界面</li><li>培训与交付支持</li></ul>
-              <a href="/contact?plan=enterprise" class="off-price-btn">提交购买咨询</a>
-            </div>
-          </div>
-          <p class="off-pricing-note">所有版本均部署在你自己的 Cloudflare 账号与域名下。商业版与企业版价格根据部署范围、接口与支持周期确定。</p>
-        </section>
-
         <div class="off-metrics">
           <div><strong>9</strong><span>业务模块</span></div>
           <div><strong>1</strong><span>Worker</span></div>
@@ -295,26 +266,26 @@ async function renderOfficialHome() {
         <section class="off-demo" id="demo">
           <div class="off-section-title">// 在线演示</div>
           <div class="off-demo-head">
-            <div><h2>先看 IDC 系统，再决定买不买。</h2><p>演示站是衡枢财务系统的一个租户示例，机器、库存、订单和客户都是演示数据。官网本身不销售服务器。</p></div>
-            <a href="/contact" class="off-secondary-btn">咨询部署方案 →</a>
+            <div><h2>先跑一遍，再下载部署。</h2><p>演示站是衡枢财务系统的一个租户示例，机器、库存、订单和客户都是演示数据。官网提供源码下载，不销售服务器。</p></div>
+            <a href="${downloadUrl}" class="off-secondary-btn" target="_blank" rel="noopener">下载系统 →</a>
           </div>
           <div class="off-demo-grid">
             <a class="off-demo-card" href="/machines"><span>前台演示</span><strong>机器目录 / 配置下单 / 用户中心</strong><p>查看云服务器、虚拟主机与独立服务器如何展示、配置、结算和交付。</p><div>进入前台演示 →</div></a>
             <a class="off-demo-card" href="/admin"><span>后台演示</span><strong>机器 / IP 池 / 订单 / 模板 / 上下游</strong><p>查看运营后台如何配置机器、IP 池、优惠活动、通知、模板与异步任务。</p><div>进入后台演示 →</div></a>
           </div>
-          <div class="off-demo-accounts">演示客户：client@hengshu.cn / Hengshu@2026<span>·</span>后台演示账号请联系销售获取</div>
+          <div class="off-demo-accounts">演示客户：client@hengshu.cn / Hengshu@2026<span>·</span>后台演示账号请联系项目所有者</div>
         </section>
 
         <section class="off-opensource" id="opensource">
           <div class="off-open-text">
-            <div class="off-section-title">// 开源</div>
+            <div class="off-section-title">// 开源下载</div>
             <h2>代码可以审计，<br>也可以自己部署。</h2>
             <p>衡枢财务系统采用 Apache 2.0 协议，允许商业使用、修改、分发。整套系统围绕 Cloudflare Workers 生态设计，你不需要维护任何容器或虚拟机。</p>
             <div class="off-tech-stack"><span>Workers</span><span>D1 SQLite</span><span>Workers Assets</span><span>Cron Triggers</span><span>Apache 2.0</span></div>
-            <div class="off-open-links"><a href="${GITHUB_URL}" target="_blank" rel="noopener">查看 GitHub 仓库 →</a><a href="${GITHUB_URL}/blob/main/README.md" target="_blank" rel="noopener">阅读部署文档 →</a><a href="/contact">购买商业支持 →</a></div>
+            <div class="off-open-links"><a href="${downloadUrl}" target="_blank" rel="noopener">下载 ZIP →</a><a href="${GITHUB_URL}" target="_blank" rel="noopener">GitHub 仓库 →</a><a href="${GITHUB_URL}/blob/main/README.md" target="_blank" rel="noopener">阅读部署文档 →</a></div>
           </div>
           <div class="off-code">
-            <div><i># 一键克隆并部署</i></div>
+            <div><i># 下载并部署</i></div>
             <div><b>git</b> clone ${GITHUB_URL}.git</div>
             <div><b>cd</b> hengshu-finance</div>
             <div><b>wrangler</b> d1 create hengshu-idc</div>
@@ -325,79 +296,14 @@ async function renderOfficialHome() {
         </section>
 
         <footer class="off-footer">
-          <div class="off-footer-left"><span>© ${new Date().getFullYear()} ${esc(site.company_name || '衡枢网络')} · 衡枢财务系统官网</span><a href="/contact">购买咨询</a><a href="${GITHUB_URL}" target="_blank" rel="noopener">GitHub</a><a href="/status">状态</a></div>
-          <div class="off-footer-right"><a href="/">官网首页</a><span>·</span><a href="/machines">在线演示</a><span>·</span><a href="/admin">演示后台</a></div>
+          <div class="off-footer-left"><span>© ${new Date().getFullYear()} ${esc(site.company_name || '衡枢网络')} · 衡枢财务系统官网</span><a href="${downloadUrl}" target="_blank" rel="noopener">下载</a><a href="${GITHUB_URL}" target="_blank" rel="noopener">GitHub</a><a href="/status">状态</a></div>
+          <div class="off-footer-right"><a href="/machines">前台演示</a><span>·</span><a href="/login">用户中心</a><span>·</span><a href="/admin">演示后台</a></div>
         </footer>
       </div>
     </div>
   `;
 }
 
-async function renderOfficialContact() {
-  await loadBootstrap();
-  const site = state.site || {};
-  const params = new URLSearchParams(window.location.search);
-  const plan = params.get('plan') || 'business';
-  document.body.className = 'official-body';
-  document.title = '购买咨询 · 衡枢财务系统官网';
-  app.innerHTML = `
-    <div class="off-page">
-      <div class="off-site">
-        <nav class="off-navbar">
-          <a class="off-logo" href="/"><span class="off-logo-symbol">衡枢</span><span class="off-logo-text">财务系统 <span>IDC 业务系统 · 官方网站</span></span></a>
-          <div class="off-nav-links"><a href="/#features">产品能力</a><a href="/#deploy">部署方式</a><a href="/#pricing">版本价格</a><a href="/machines">在线演示</a><a href="/contact">购买咨询</a></div>
-          <a class="off-cf-badge" href="/status">${icon('activity', 13)} Workers Ready</a>
-        </nav>
-        <div class="off-disclaimer">本页是衡枢财务系统的购买咨询，不是 IDC 机器购买页。需要体验系统请前往在线演示。</div>
-        <section class="off-contact">
-          <div class="off-contact-copy">
-            <div class="off-section-title">// 购买与部署咨询</div>
-            <h1>把系统部署到<br>你的域名和账号。</h1>
-            <p>告诉我们你的业务规模、现有官网、是否需要魔方财务上下游或服务器 agent。我们会给出部署范围、周期和报价。</p>
-            <div class="off-contact-points">
-              <div><strong>交付内容</strong><span>Workers + D1 部署、域名绑定、后台初始化、演示数据清理。</span></div>
-              <div><strong>可选支持</strong><span>去品牌、上下游接口、服务器 agent、培训与维护。</span></div>
-              <div><strong>直接联系</strong><span>${esc(site.support_email || 'support@hengshu.cn')} · ${esc(site.support_phone || '')}</span></div>
-            </div>
-          </div>
-          <form class="off-contact-form" id="lead-form">
-            <div class="off-form-title">提交需求</div>
-            <div class="off-field"><label>称呼 <i>*</i></label><input name="name" required placeholder="你的称呼"></div>
-            <div class="off-field"><label>联系方式 <i>*</i></label><input name="contact" required placeholder="邮箱 / 微信 / 手机号"></div>
-            <div class="off-field"><label>公司 / 团队</label><input name="company" placeholder="可选"></div>
-            <div class="off-field"><label>意向版本</label><select name="plan"><option value="community" ${plan === 'community' ? 'selected' : ''}>社区版 · 开源自部署</option><option value="business" ${plan === 'business' ? 'selected' : ''}>商业版 · 私有部署</option><option value="enterprise" ${plan === 'enterprise' ? 'selected' : ''}>企业版 · 定制与对接</option></select></div>
-            <div class="off-field"><label>需求说明</label><textarea name="message" placeholder="现有业务、上下游、需要对接的系统、希望的交付时间"></textarea></div>
-            <div class="off-honeypot"><label>Website</label><input name="website" tabindex="-1" autocomplete="off"></div>
-            <div id="lead-error"></div>
-            <button class="off-primary-btn off-form-submit" type="submit">提交购买咨询 →</button>
-            <p class="off-form-note">提交后写入衡枢后台的销售线索。不会用于营销轰炸。</p>
-          </form>
-        </section>
-        <footer class="off-footer">
-          <div class="off-footer-left"><span>© ${new Date().getFullYear()} ${esc(site.company_name || '衡枢网络')} · 衡枢财务系统官网</span><a href="/">返回官网</a><a href="${GITHUB_URL}" target="_blank" rel="noopener">GitHub</a><a href="/machines">在线演示</a></div>
-          <div class="off-footer-right"><a href="/#pricing">版本价格</a><span>·</span><a href="/status">状态</a><span>·</span><a href="/admin">演示后台</a></div>
-        </footer>
-      </div>
-    </div>
-  `;
-  document.getElementById('lead-form')?.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const button = form.querySelector('button[type="submit"]');
-    const errorBox = document.getElementById('lead-error');
-    errorBox.innerHTML = '';
-    button.disabled = true;
-    button.textContent = '提交中…';
-    try {
-      await api('/api/leads', { method: 'POST', body: Object.fromEntries(new FormData(form)) });
-      form.innerHTML = `<div class="off-lead-success"><strong>已收到。</strong><p>我们会在 1 个工作日内通过你留下的联系方式联系你。</p><a href="/" class="off-secondary-btn">返回官网</a></div>`;
-    } catch (error) {
-      errorBox.innerHTML = `<div class="form-error">${esc(error.message)}</div>`;
-      button.disabled = false;
-      button.textContent = '提交购买咨询 →';
-    }
-  });
-}
 
 /* ============================================================
    首页
@@ -1593,7 +1499,7 @@ async function route() {
   try {
     if (!state.authLoaded) await loadBootstrap();
     if (path === '/') return renderOfficialHome();
-    if (path === '/contact') return renderOfficialContact();
+    if (path === '/contact') return navigate('/', { replace: true });
     if (path === '/shop') return renderHome();
     if (path === '/machines') return renderCatalog();
     if (path.startsWith('/product/')) return renderProduct(decodeURIComponent(path.slice('/product/'.length)));
