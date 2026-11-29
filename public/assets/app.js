@@ -219,7 +219,7 @@ async function renderOfficialHome() {
             <div class="off-terminal-line"><b>$</b> cd hengshu-finance</div>
             <div class="off-terminal-line"><b>$</b> wrangler d1 create hengshu-idc</div>
             <div class="off-terminal-line"><b>$</b> wrangler deploy</div>
-            <div class="off-terminal-line off-terminal-ok"><b>&gt;</b> Deployed hengshu-idc<br>&nbsp;&nbsp;https://hengshu.subdns.cc<span class="off-cursor"></span></div>
+            <div class="off-terminal-line off-terminal-ok"><b>&gt;</b> Deployed hengshu-idc<br>&nbsp;&nbsp;https://hengshu.ccwu.cc<span class="off-cursor"></span></div>
             <div class="off-stats-grid">
               <div><span>业务模块</span><strong>9</strong></div>
               <div><span>运行容器</span><strong>0</strong></div>
