@@ -405,7 +405,7 @@ function publicServiceRow(service, { admin = false, tasks = [] } = {}) {
   const { agent_token, ...safe } = service;
   return {
     ...safe,
-    ip_address: admin ? service.ip_address || null : null,
+    ip_address: service.ip_address || null,
     ip_assigned: !!service.ip_address,
     allow_reboot: !!service.allow_reboot,
     allow_command: !!service.allow_command,
@@ -440,7 +440,7 @@ export function serializeOrder(row, { admin = false } = {}) {
     coupon_code: row.coupon_code,
     config: jsonParse(row.config_json, []),
     specs: jsonParse(row.specs_json, {}),
-    ip_address: admin ? row.ip_address : null,
+    ip_address: row.ip_address || null,
     ip_assigned: !!row.ip_address,
     status: row.status,
     payment_method: row.payment_method,
