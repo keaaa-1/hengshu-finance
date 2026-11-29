@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>衡枢IDC · 服务器购买</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      background-color: #fafafa;
+      color: #1e1e1e;
+      line-height: 1.5;
+    }
+
+    .container { max-width: 1320px; margin: 0 auto; padding: 0 24px; }
+
+    /* ===== 导航 ===== */
+    .navbar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 16px 0; border-bottom: 1px solid #eaeaea;
+      background: #ffffff; position: sticky; top: 0; z-index: 1000;
+    }
+    .logo {
+      display: flex; align-items: center; gap: 8px;
+      font-weight: 600; font-size: 22px; letter-spacing: -0.3px;
+      color: #0a0a0a; text-decoration: none;
+    }
+    .logo i { font-size: 24px; color: #2d2d2d; }
+    .logo span { font-weight: 700; }
+
+    .nav-links { display: flex; gap: 32px; align-items: center; }
+    .nav-links a {
+      text-decoration: none; color: #4a4a4a; font-size: 15px; font-weight: 450;
+      transition: color 0.15s; position: relative; padding: 4px 0;
+    }
+    .nav-links a:hover { color: #000; }
+    .nav-links a::after {
+      content: ''; position: absolute; bottom: -4px; left: 0; width: 0; height: 2px;
+      background: #1e1e1e; transition: width 0.2s;
+    }
+    .nav-links a:hover::after { width: 100%; }
+
+    .auth-buttons { display: flex; gap: 12px; align-items: center; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 8px 18px; border-radius: 40px; font-size: 14px; font-weight: 500;
+      cursor: pointer; transition: background 0.15s, border-color 0.15s, transform 0.1s;
+      border: 1px solid transparent; background: transparent; color: #1e1e1e;
+      font-family: inherit; line-height: 1.3;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-outline { border-color: #d0d0d0; background: #ffffff; }
+    .btn-outline:hover { background: #f5f5f5; border-color: #b0b0b0; }
+    .btn-primary { background: #1e1e1e; color: #ffffff; border: 1px solid #1e1e1e; }
+    .btn-primary:hover { background: #2e2e2e; border-color: #2e2e2e; }
+    .btn-large { padding: 12px 28px; font-size: 16px; border-radius: 40px; }
+    .btn-sm { padding: 6px 14px; font-size: 13px; }
+
+    /* ===== 公告条 ===== */
+    .notice-bar {
+      background: #ffffff; border-bottom: 1px solid #ececec;
+      padding: 10px 0; font-size: 13px; color: #5a5a5a;
+    }
+    .notice-bar .container {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+    }
+    .notice-bar .notice-left { display: flex; align-items: center; gap: 12px; }
+    .notice-bar i { color: #1e40af; }
+    .notice-tag {
+      background: #f0f4ff; color: #1e40af; padding: 2px 10px; border-radius: 30px;
+      font-size: 11px; font-weight: 600; letter-spacing: 0.3px;
+    }
+
+    /* ===== 页面切换 ===== */
+    .page { display: none; }
+    .page.active { display: block; }
+
+    /* ===== 主页 Hero ===== */
+    .hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 48px 0 20px; }
+    .hero h1 { font-size: 56px; font-weight: 600; letter-spacing: -1.5px; max-width: 800px; margin: 24px 0 16px; color: #0a0a0a; line-height: 1.1; }
+    .hero p { font-size: 18px; color: #5a5a5a; max-width: 560px; margin-bottom: 32px; }
+    .hero-cta { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+    .hero-note { font-size: 13px; color: #7a7a7a; margin-top: 20px; display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+
+    .section-title { font-size: 32px; font-weight: 600; letter-spacing: -0.8px; color: #0a0a0a; margin-bottom: 12px; }
+    .section-subtitle { color: #6a6a6a; font-size: 16px; margin-bottom: 40px; max-width: 600px; }
+
+    /* 产品线卡片 */
+    .model-showcase { display: flex; justify-content: center; gap: 24px; margin: 40px 0 20px; flex-wrap: wrap; }
+    .model-card {
+      background: #ffffff; border-radius: 28px; padding: 24px 28px;
+      border: 1px solid #ececec; box-shadow: 0 2px 8px rgba(0,0,0,0.02);
+      display: flex; flex-direction: column; min-width: 240px; transition: box-shadow 0.2s;
+    }
+    .model-card:hover { box-shadow: 0 8px 24px rgba(0,0,0,0.04); }
+    .model-card .model-icon { font-size: 24px; color: #2d2d2d; margin-bottom: 16px; }
+    .model-card h3 { font-size: 18px; font-weight: 600; margin-bottom: 6px; }
+    .model-card .model-meta { font-size: 14px; color: #6b6b6b; margin-bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap; }
+    .free-tag { background: #e6f7e6; color: #1e6b1e; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 20px; }
+    .model-card .date-range { font-size: 13px; color: #8a8a8a; border-top: 1px solid #f0f0f0; padding-top: 16px; margin-top: 8px; }
+
+    /* ===== 特性网格 ===== */
+    .ai-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; margin: 30px 0 60px; }
+    .ai-card {
+      background: #ffffff; border-radius: 32px; border: 1px solid #ececec;
+      padding: 28px 24px; display: flex; flex-direction: column;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .ai-card:hover { border-color: #d4d4d4; box-shadow: 0 8px 20px rgba(0,0,0,0.03); }
+    .ai-card .card-icon { font-size: 28px; margin-bottom: 16px; color: #2d2d2d; }
+    .ai-card h3 { font-size: 20px; font-weight: 600; margin-bottom: 8px; }
+    .ai-card p { color: #6a6a6a; font-size: 15px; margin-bottom: 20px; line-height: 1.5; flex: 1; }
+
+    /* ===== 服务器套餐卡片 ===== */
+    .server-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; margin: 32px 0 60px; }
+    .server-card {
+      background: #ffffff; border-radius: 32px; border: 1px solid #ececec;
+      padding: 28px; display: flex; flex-direction: column;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .server-card:hover { border-color: #d4d4d4; box-shadow: 0 8px 20px rgba(0,0,0,0.03); }
+    .server-card.popular { border: 2px solid #1e1e1e; position: relative; }
+    .popular-badge {
+      position: absolute; top: -12px; left: 50%; transform: translateX(-50%);
+      background: #1e1e1e; color: #fff; font-size: 12px; font-weight: 600;
+      padding: 4px 16px; border-radius: 30px;
+    }
+    .server-card h3 { font-size: 20px; font-weight: 600; margin-bottom: 2px; }
+    .server-card .server-sub { font-size: 13px; color: #8a8a8a; margin-bottom: 16px; }
+    .server-card .price { font-size: 36px; font-weight: 700; letter-spacing: -1px; line-height: 1.1; }
+    .server-card .price .unit { font-size: 14px; font-weight: 400; color: #8a8a8a; }
+    .server-specs { list-style: none; margin: 20px 0; flex: 1; }
+    .server-specs li {
+      display: flex; justify-content: space-between; padding: 8px 0;
+      font-size: 14px; color: #4a4a4a; border-bottom: 1px solid #f5f5f5;
+    }
+    .server-specs li:last-child { border-bottom: none; }
+    .server-specs li span:last-child { font-weight: 500; color: #1e1e1e; }
+    .server-card .btn { width: 100%; justify-content: center; }
+
+    /* ===== 登录 / 注册 ===== */
+    .auth-page { min-height: 70vh; display: flex; align-items: center; justify-content: center; padding: 60px 0; }
+    .auth-box {
+      background: #ffffff; border-radius: 40px; border: 1px solid #ececec;
+      padding: 48px 40px; max-width: 440px; width: 100%;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.03);
+    }
+    .auth-box h2 { font-size: 28px; font-weight: 600; letter-spacing: -0.5px; margin-bottom: 8px; }
+    .auth-box .auth-sub { color: #8a8a8a; font-size: 15px; margin-bottom: 32px; }
+    .form-group { margin-bottom: 20px; }
+    .form-group label { display: block; font-size: 14px; font-weight: 500; margin-bottom: 6px; color: #3a3a3a; }
+    .form-group input {
+      width: 100%; padding: 14px 18px; border: 1px solid #d9d9d9; border-radius: 16px;
+      font-size: 15px; font-family: inherit; outline: none; transition: border-color 0.15s;
+    }
+    .form-group input:focus { border-color: #1e1e1e; }
+    .auth-actions { display: flex; flex-direction: column; gap: 12px; margin-top: 28px; }
+    .auth-actions .btn { width: 100%; justify-content: center; padding: 14px 18px; border-radius: 20px; }
+    .auth-footer { margin-top: 24px; text-align: center; font-size: 14px; color: #8a8a8a; }
+    .auth-footer a { color: #1e1e1e; font-weight: 500; text-decoration: none; }
+    .auth-footer a:hover { text-decoration: underline; }
+
+    /* ===== 订购页 ===== */
+    .order-page { padding: 40px 0 60px; }
+    .order-header { margin-bottom: 32px; }
+    .order-header h1 { font-size: 32px; font-weight: 600; letter-spacing: -0.8px; }
+    .order-header .sub { color: #6a6a6a; font-size: 15px; margin-top: 4px; }
+
+    .order-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 24px; }
+    @media (max-width: 860px) { .order-grid { grid-template-columns: 1fr; } }
+
+    .order-card {
+      background: #ffffff; border-radius: 28px; border: 1px solid #ececec;
+      padding: 28px; margin-bottom: 24px;
+    }
+    .order-card h3 { font-size: 20px; font-weight: 600; margin-bottom: 20px; }
+
+    /* 地域选择 */
+    .region-grid { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+    .region-btn {
+      padding: 10px 18px; border-radius: 30px; border: 1px solid #d0d0d0;
+      background: #fff; cursor: pointer; font-size: 14px; font-family: inherit;
+      transition: all 0.15s; color: #4a4a4a;
+    }
+    .region-btn:hover { border-color: #b0b0b0; }
+    .region-btn.active { background: #1e1e1e; color: #fff; border-color: #1e1e1e; }
+
+    /* 配置选项组 */
+    .config-section { margin-bottom: 24px; }
+    .config-section:last-child { margin-bottom: 0; }
+    .config-label { font-size: 14px; font-weight: 500; color: #4a4a4a; margin-bottom: 10px; display: block; }
+
+    .option-grid { display: flex; gap: 10px; flex-wrap: wrap; }
+    .option-item {
+      padding: 10px 16px; border-radius: 12px; border: 1px solid #d0d0d0;
+      background: #fff; cursor: pointer; font-size: 14px; font-family: inherit;
+      transition: all 0.15s; color: #4a4a4a; text-align: center; min-width: 100px;
+    }
+    .option-item:hover { border-color: #b0b0b0; }
+    .option-item.active { border-color: #1e1e1e; background: #fafafa; color: #1e1e1e; font-weight: 500; }
+    .option-item .opt-desc { display: block; font-size: 12px; color: #8a8a8a; margin-top: 2px; }
+    .option-item.active .opt-desc { color: #4a4a4a; }
+
+    /* 镜像选择 */
+    .os-grid { display: flex; gap: 10px; flex-wrap: wrap; }
+    .os-item {
+      padding: 10px 18px; border-radius: 12px; border: 1px solid #d0d0d0;
+      background: #fff; cursor: pointer; font-size: 14px; font-family: inherit;
+      transition: all 0.15s; display: flex; align-items: center; gap: 8px;
+    }
+    .os-item:hover { border-color: #b0b0b0; }
+    .os-item.active { border-color: #1e1e1e; background: #fafafa; font-weight: 500; }
+    .os-item i { font-size: 16px; }
+
+    /* 时长选择 */
+    .cycle-grid { display: flex; gap: 10px; flex-wrap: wrap; }
+    .cycle-btn {
+      padding: 10px 18px; border-radius: 12px; border: 1px solid #d0d0d0;
+      background: #fff; cursor: pointer; font-size: 14px; font-family: inherit;
+      transition: all 0.15s;
+    }
+    .cycle-btn:hover { border-color: #b0b0b0; }
+    .cycle-btn.active { background: #1e1e1e; color: #fff; border-color: #1e1e1e; }
+    .cycle-btn .discount { font-size: 12px; color: #1e6b1e; margin-left: 4px; }
+    .cycle-btn.active .discount { color: #9ae6b4; }
+
+    /* 数量 */
+    .qty-control { display: flex; align-items: center; gap: 12px; }
+    .qty-btn {
+      width: 36px; height: 36px; border-radius: 50%; border: 1px solid #d0d0d0;
+      background: #ffffff; cursor: pointer; font-size: 16px; font-weight: 500;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .qty-btn:hover { background: #f5f5f5; }
+    .qty-value { font-size: 16px; font-weight: 600; min-width: 28px; text-align: center; }
+
+    /* 支付方式 */
+    .pay-method {
+      display: flex; align-items: center; gap: 12px; padding: 14px 16px;
+      border: 1px solid #ececec; border-radius: 16px; margin-bottom: 10px;
+      cursor: pointer; transition: border-color 0.15s;
+    }
+    .pay-method:hover { border-color: #d0d0d0; }
+    .pay-method.selected { border-color: #1e1e1e; background: #fafafa; }
+    .pay-method .pm-radio {
+      width: 18px; height: 18px; border-radius: 50%; border: 2px solid #d0d0d0;
+      flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+    }
+    .pay-method.selected .pm-radio { border-color: #1e1e1e; }
+    .pay-method.selected .pm-radio::after {
+      content: ''; width: 8px; height: 8px; border-radius: 50%; background: #1e1e1e;
+    }
+    .pay-method i { font-size: 20px; color: #4a4a4a; }
+    .pay-method .pm-label { font-size: 14px; font-weight: 500; }
+
+    /* 订单摘要 */
+    .summary-row { display: flex; justify-content: space-between; padding: 10px 0; font-size: 14px; color: #4a4a4a; border-bottom: 1px solid #f5f5f5; }
+    .summary-row:last-of-type { border-bottom: none; }
+    .summary-row.total { font-weight: 700; font-size: 18px; color: #1e1e1e; border-top: 1px solid #ececec; margin-top: 8px; padding-top: 16px; border-bottom: none; }
+
+    /* Toast */
+    .toast-message {
+      position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%);
+      background: #1e1e1e; color: #ffffff; padding: 12px 24px; border-radius: 40px;
+      font-size: 14px; z-index: 3000; opacity: 0; transition: opacity 0.25s, transform 0.25s;
+      pointer-events: none; box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+      display: flex; align-items: center; gap: 10px;
+    }
+    .toast-message.show { opacity: 1; transform: translateX(-50%) translateY(-8px); }
+
+    /* 页脚 */
+    .footer {
+      border-top: 1px solid #eaeaea; padding: 40px 0; margin-top: 20px;
+      color: #6a6a6a; font-size: 14px;
+    }
+    .footer-inner { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; }
+    .footer-links { display: flex; gap: 28px; }
+    .footer-links a { text-decoration: none; color: #6a6a6a; transition: color 0.15s; }
+    .footer-links a:hover { color: #1e1e1e; }
+
+    @media (max-width: 768px) {
+      .navbar { flex-wrap: wrap; gap: 12px; }
+      .nav-links { display: none; }
+      .hero h1 { font-size: 40px; }
+      .footer-inner { flex-direction: column; align-items: flex-start; }
+      .auth-box { padding: 32px 24px; }
+      .order-card { padding: 20px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- 导航 -->
+    <nav class="navbar">
+      <a href="#" class="logo" data-page="home">
+        <i class="fas fa-cube"></i>
+        <span>衡枢IDC</span>
+      </a>
+      <div class="nav-links">
+        <a href="#" data-page="home">首页</a>
+        <a href="#" data-page="pricing">服务器</a>
+        <a href="#" data-page="order">购买</a>
+        <a href="#" data-page="login">登录</a>
+      </div>
+      <div class="auth-buttons">
+        <button class="btn btn-outline" data-page="login">登录</button>
+        <button class="btn btn-primary" data-page="register">注册</button>
+      </div>
+    </nav>
+
+    <!-- 公告条 -->
+    <div class="notice-bar">
+      <div class="container">
+        <div class="notice-left">
+          <i class="fas fa-bell"></i>
+          <span>双 11 特惠：新用户首月 5 折 · 香港/新加坡/日本 节点补货中</span>
+          <span class="notice-tag">活动</span>
+        </div>
+        <div style="font-size: 13px; color: #8a8a8a;">客服热线: 400-888-0000</div>
+      </div>
+    </div>
+
+    <!-- ===== 主页 ===== -->
+    <div class="page active" id="page-home">
+      <section class="hero">
+        <h1>轻量开源<br>IDC 云服务器</h1>
+        <p>香港 · 新加坡 · 日本 · 美国 多节点可选。KVM 虚拟化，SSD 阵列，100Mbps 起。按需付费，随时升降配。</p>
+        <div class="hero-cta">
+          <button class="btn btn-primary btn-large" data-page="order">立即购买 <i class="fas fa-arrow-right"></i></button>
+          <button class="btn btn-outline btn-large" data-page="pricing">查看套餐</button>
+        </div>
+        <div class="hero-note">
+          <span><i class="fas fa-check-circle" style="color: #2b8a3e;"></i> 24h 内退款</span>
+          <span><i class="fas fa-check-circle" style="color: #2b8a3e;"></i> 首月 5 折</span>
+          <span><i class="fas fa-check-circle" style="color: #2b8a3e;"></i> 免费快照</span>
+        </div>
+      </section>
+
+      <!-- 热门套餐 -->
+      <div class="model-showcase">
+        <div class="model-card">
+          <div class="model-icon"><i class="fas fa-server"></i></div>
+          <h3>入门型</h3>
+          <div class="model-meta"><span>1核 1G</span><span class="free-tag">首月5折</span></div>
+          <div class="date-range">¥ 29 / 月起</div>
+        </div>
+        <div class="model-card">
+          <div class="model-icon"><i class="fas fa-microchip"></i></div>
+          <h3>标准型</h3>
+          <div class="model-meta"><span>2核 4G</span><span class="free-tag">最受欢迎</span></div>
+          <div class="date-range">¥ 79 / 月起</div>
+        </div>
+        <div class="model-card">
+          <div class="model-icon"><i class="fas fa-rocket"></i></div>
+          <h3>性能型</h3>
+          <div class="model-meta"><span>4核 8G</span><span class="free-tag">高性价比</span></div>
+          <div class="date-range">¥ 159 / 月起</div>
+        </div>
+      </div>
+
+      <!-- 核心特性 -->
+      <div style="margin: 60px 0;">
+        <h2 class="section-title"> 为什么选择衡枢</h2>
+        <p class="section-subtitle">自建机房 + 优质线路，为业务稳定护航。</p>
+        <div class="ai-grid">
+          <div class="ai-card">
+            <div class="card-icon"><i class="fas fa-bolt"></i></div>
+            <h3>NVMe SSD 阵列</h3>
+            <p>全系标配 NVMe 固态硬盘，IOPS 高达 50K+，数据库、高并发场景毫无压力。</p>
+          </div>
+          <div class="ai-card">
+            <div class="card-icon"><i class="fas fa-globe-asia"></i></div>
+            <h3>全球多节点</h3>
+            <p>香港 CN2 GIA、新加坡、日本、美国洛杉矶，BGP 智能路由，延迟低至 15ms。</p>
+          </div>
+          <div class="ai-card">
+            <div class="card-icon"><i class="fas fa-shield-alt"></i></div>
+            <h3>免费 DDoS 防护</h3>
+            <p>基础 10Gbps DDoS 清洗免费，可选高防 IP，保障业务连续性。</p>
+          </div>
+          <div class="ai-card">
+            <div class="card-icon"><i class="fas fa-clock"></i></div>
+            <h3>99.9% SLA</h3>
+            <p>冗余电源、冗余网络、冗余存储，全年可用性保障，故障快速响应。</p>
+          </div>
+          <div class="ai-card">
+            <div class="card-icon"><i class="fas fa-sync-alt"></i></div>
+            <h3>免费快照备份</h3>
+            <p>每个实例提供 3 个免费快照位，一键回滚，数据误操作不再慌。</p>
+          </div>
+          <div class="ai-card">
+            <div class="card-icon"><i class="fas fa-headset"></i></div>
+            <h3>7×24 技术支持</h3>
+            <p>工单 + 在线客服，平均响应 10 分钟，技术问题不隔夜。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== 服务器套餐页 ===== -->
+    <div class="page" id="page-pricing">
+      <section class="hero" style="padding: 32px 0 20px;">
+        <h1 style="font-size: 42px;">云服务器套餐</h1>
+        <p>全系 KVM 虚拟化，独立 IP，支持升降配。</p>
+      </section>
+
+      <div class="server-grid">
+        <div class="server-card">
+          <h3>入门型</h3>
+          <div class="server-sub">适合个人博客 / 小型网站</div>
+          <div class="price">¥29<span class="unit">/月</span></div>
+          <ul class="server-specs">
+            <li><span>CPU</span><span>1 核</span></li>
+            <li><span>内存</span><span>1 GB</span></li>
+            <li><span>硬盘</span><span>20 GB NVMe</span></li>
+            <li><span>带宽</span><span>100 Mbps</span></li>
+            <li><span>流量</span><span>1 TB / 月</span></li>
+            <li><span>IPv4</span><span>1 个</span></li>
+          </ul>
+          <button class="btn btn-outline" data-page="order" data-pick="入门型">立即购买</button>
+        </div>
+        <div class="server-card popular">
+          <div class="popular-badge">最受欢迎</div>
+          <h3>标准型</h3>
+          <div class="server-sub">适合中小企业 / 电商</div>
+          <div class="price">¥79<span class="unit">/月</span></div>
+          <ul class="server-specs">
+            <li><span>CPU</span><span>2 核</span></li>
+            <li><span>内存</span><span>4 GB</span></li>
+            <li><span>硬盘</span><span>50 GB NVMe</span></li>
+            <li><span>带宽</span><span>200 Mbps</span></li>
+            <li><span>流量</span><span>3 TB / 月</span></li>
+            <li><span>IPv4</span><span>1 个</span></li>
+          </ul>
+          <button class="btn btn-primary" data-page="order" data-pick="标准型">立即购买</button>
+        </div>
+        <div class="server-card">
+          <h3>性能型</h3>
+          <div class="server-sub">适合高并发 / 数据库</div>
+          <div class="price">¥159<span class="unit">/月</span></div>
+          <ul class="server-specs">
+            <li><span>CPU</span><span>4 核</span></li>
+            <li><span>内存</span><span>8 GB</span></li>
+            <li><span>硬盘</span><span>100 GB NVMe</span></li>
+            <li><span>带宽</span><span>500 Mbps</span></li>
+            <li><span>流量</span><span>10 TB / 月</span></li>
+            <li><span>IPv4</span><span>1 个</span></li>
+          </ul>
+          <button class="btn btn-outline" data-page="order" data-pick="性能型">立即购买</button>
+        </div>
+        <div class="server-card">
+          <h3>旗舰型</h3>
+          <div class="server-sub">适合大型应用 / 集群</div>
+          <div class="price">¥329<span class="unit">/月</span></div>
+          <ul class="server-specs">
+            <li><span>CPU</span><span>8 核</span></li>
+            <li><span>内存</span><span>16 GB</span></li>
+            <li><span>硬盘</span><span>200 GB NVMe</span></li>
+            <li><span>带宽</span><span>1 Gbps</span></li>
+            <li><span>流量</span><span>不限</span></li>
+            <li><span>IPv4</span><span>1 个</span></li>
+          </ul>
+          <button class="btn btn-outline" data-page="order" data-pick="旗舰型">立即购买</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== 登录页 ===== -->
+    <div class="page" id="page-login">
+      <div class="auth-page">
+        <div class="auth-box">
+          <h2>登录衡枢IDC</h2>
+          <div class="auth-sub">欢迎回来，请输入您的账户信息</div>
+          <div class="form-group">
+            <label>邮箱地址</label>
+            <input type="email" placeholder="you@example.com" id="loginEmail">
+          </div>
+          <div class="form-group">
+            <label>密码</label>
+            <input type="password" placeholder="••••••••" id="loginPassword">
+          </div>
+          <div class="auth-actions">
+            <button class="btn btn-primary" id="loginBtn">登录</button>
+            <button class="btn btn-outline">使用 Google 登录</button>
+          </div>
+          <div class="auth-footer">
+            还没有账号？<a href="#" data-page="register">立即注册</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== 注册页 ===== -->
+    <div class="page" id="page-register">
+      <div class="auth-page">
+        <div class="auth-box">
+          <h2>注册衡枢IDC</h2>
+          <div class="auth-sub">创建账户，开启首月 5 折优惠</div>
+          <div class="form-group">
+            <label>姓名</label>
+            <input type="text" placeholder="你的名字" id="regName">
+          </div>
+          <div class="form-group">
+            <label>邮箱地址</label>
+            <input type="email" placeholder="you@example.com" id="regEmail">
+          </div>
+          <div class="form-group">
+            <label>密码</label>
+            <input type="password" placeholder="至少 8 位字符" id="regPassword">
+          </div>
+          <div class="auth-actions">
+            <button class="btn btn-primary" id="registerBtn">创建账户</button>
+            <button class="btn btn-outline">使用 Google 注册</button>
+          </div>
+          <div class="auth-footer">
+            已有账号？<a href="#" data-page="login">返回登录</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== 订购页 ===== -->
+    <div class="page" id="page-order">
+      <div class="order-page">
+        <div class="order-header">
+          <h1>购买云服务器</h1>
+          <div class="sub">选择地域、配置和购买时长，支付后立即开通</div>
+        </div>
+
+        <div class="order-grid">
+          <!-- 左侧配置 -->
+          <div>
+            <!-- 地域 -->
+            <div class="order-card">
+              <h3>选择地域</h3>
+              <div class="region-grid">
+                <button class="region-btn active" data-region="香港">香港</button>
+                <button class="region-btn" data-region="新加坡">新加坡</button>
+                <button class="region-btn" data-region="日本">日本</button>
+                <button class="region-btn" data-region="美国">美国</button>
+              </div>
+            </div>
+
+            <!-- 套餐 -->
+            <div class="order-card">
+              <h3>选择套餐</h3>
+              <div class="option-grid">
+                <div class="option-item active" data-plan="入门型" data-price="29" data-cpu="1核" data-mem="1G" data-disk="20G" data-bw="100M">
+                  入门型<span class="opt-desc">1核1G</span>
+                </div>
+                <div class="option-item" data-plan="标准型" data-price="79" data-cpu="2核" data-mem="4G" data-disk="50G" data-bw="200M">
+                  标准型<span class="opt-desc">2核4G</span>
+                </div>
+                <div class="option-item" data-plan="性能型" data-price="159" data-cpu="4核" data-mem="8G" data-disk="100G" data-bw="500M">
+                  性能型<span class="opt-desc">4核8G</span>
+                </div>
+                <div class="option-item" data-plan="旗舰型" data-price="329" data-cpu="8核" data-mem="16G" data-disk="200G" data-bw="1G">
+                  旗舰型<span class="opt-desc">8核16G</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 操作系统 -->
+            <div class="order-card">
+              <h3>操作系统</h3>
+              <div class="os-grid">
+                <div class="os-item active" data-os="Ubuntu 22.04">
+                  <i class="fab fa-ubuntu"></i> Ubuntu 22.04
+                </div>
+                <div class="os-item" data-os="CentOS 7.9">
+                  <i class="fab fa-centos"></i> CentOS 7.9
+                </div>
+                <div class="os-item" data-os="Debian 12">
+                  <i class="fab fa-debian"></i> Debian 12
+                </div>
+                <div class="os-item" data-os="Windows Server 2022">
+                  <i class="fab fa-windows"></i> Windows 2022
+                </div>
+              </div>
+            </div>
+
+            <!-- 购买时长 -->
+            <div class="order-card">
+              <h3>购买时长</h3>
+              <div class="cycle-grid">
+                <button class="cycle-btn active" data-cycle="1">1 个月</button>
+                <button class="cycle-btn" data-cycle="3">3 个月 <span class="discount">省5%</span></button>
+                <button class="cycle-btn" data-cycle="6">6 个月 <span class="discount">省10%</span></button>
+                <button class="cycle-btn" data-cycle="12">12 个月 <span class="discount">省20%</span></button>
+              </div>
+              <div style="margin-top: 20px; display: flex; align-items: center; gap: 16px;">
+                <span style="font-size: 14px; color: #4a4a4a;">数量</span>
+                <div class="qty-control">
+                  <button class="qty-btn" id="qtyMinus">−</button>
+                  <span class="qty-value" id="qtyValue">1</span>
+                  <button class="qty-btn" id="qtyPlus">+</button>
+                </div>
+                <span style="font-size: 13px; color: #8a8a8a;">（台）</span>
+              </div>
+            </div>
+
+            <!-- 支付方式 -->
+            <div class="order-card">
+              <h3>支付方式</h3>
+              <div class="pay-method selected" data-pay="支付宝">
+                <div class="pm-radio"></div>
+                <i class="fab fa-alipay"></i>
+                <span class="pm-label">支付宝</span>
+              </div>
+              <div class="pay-method" data-pay="微信支付">
+                <div class="pm-radio"></div>
+                <i class="fab fa-weixin"></i>
+                <span class="pm-label">微信支付</span>
+              </div>
+              <div class="pay-method" data-pay="银行卡">
+                <div class="pm-radio"></div>
+                <i class="fas fa-credit-card"></i>
+                <span class="pm-label">银行卡</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 右侧摘要 -->
+          <div>
+            <div class="order-card" style="position: sticky; top: 100px;">
+              <h3>订单摘要</h3>
+              <div class="summary-row">
+                <span>地域</span>
+                <span id="sRegion">香港</span>
+              </div>
+              <div class="summary-row">
+                <span>套餐</span>
+                <span id="sPlan">入门型</span>
+              </div>
+              <div class="summary-row">
+                <span>配置</span>
+                <span id="sSpec">1核 1G 20G</span>
+              </div>
+              <div class="summary-row">
+                <span>带宽</span>
+                <span id="sBw">100 Mbps</span>
+              </div>
+              <div class="summary-row">
+                <span>系统</span>
+                <span id="sOs">Ubuntu 22.04</span>
+              </div>
+              <div class="summary-row">
+                <span>时长</span>
+                <span id="sCycle">1 个月</span>
+              </div>
+              <div class="summary-row">
+                <span>数量</span>
+                <span id="sQty">1 台</span>
+              </div>
+              <div class="summary-row total">
+                <span>合计</span>
+                <span id="sTotal">¥29</span>
+              </div>
+              <button class="btn btn-primary" style="width: 100%; margin-top: 20px; justify-content: center; padding: 14px;" id="payBtn">
+                立即支付
+              </button>
+              <div style="margin-top: 12px; font-size: 12px; color: #8a8a8a; text-align: center;">
+                点击支付即表示同意《服务条款》
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 页脚 -->
+    <footer class="footer">
+      <div class="footer-inner">
+        <a href="#" class="logo" style="font-size: 18px; text-decoration: none;" data-page="home">
+          <i class="fas fa-cube"></i>
+          <span>衡枢IDC</span>
+        </a>
+        <div class="footer-links">
+          <a href="#">隐私政策</a>
+          <a href="#">服务条款</a>
+          <a href="#">状态</a>
+          <a href="#">联系</a>
+        </div>
+        <div style="color: #8a8a8a; font-size: 13px;">© 2025 衡枢IDC</div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast-message" id="toast">
+    <i class="fas fa-check-circle" style="color: #4ade80;"></i>
+    <span id="toastText">操作成功（演示界面）</span>
+  </div>
+
+  <script>
+    (function() {
+      // ===== Toast =====
+      const toast = document.getElementById('toast');
+      const toastText = document.getElementById('toastText');
+      let toastTimer = null;
+      function showToast(msg) {
+        toastText.textContent = msg || '操作成功（演示界面）';
+        toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
+      }
+
+      // ===== 页面切换 =====
+      const pages = {
+        'home': document.getElementById('page-home'),
+        'pricing': document.getElementById('page-pricing'),
+        'login': document.getElementById('page-login'),
+        'register': document.getElementById('page-register'),
+        'order': document.getElementById('page-order')
+      };
+
+      function switchPage(pageId) {
+        Object.values(pages).forEach(p => p.classList.remove('active'));
+        if (pages[pageId]) {
+          pages[pageId].classList.add('active');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      }
+
+      document.querySelectorAll('[data-page]').forEach(el => {
+        el.addEventListener('click', (e) => {
+          e.preventDefault();
+          const pageId = el.getAttribute('data-page');
+          // 套餐页"立即购买"带数据
+          const pick = el.getAttribute('data-pick');
+          if (pick) {
+            // 切换到订购页后选中对应套餐
+            switchPage('order');
+            setTimeout(() => {
+              const target = document.querySelector(`.option-item[data-plan="${pick}"]`);
+              if (target) target.click();
+            }, 100);
+          } else {
+            switchPage(pageId);
+          }
+        });
+      });
+
+      // ===== 登录 =====
+      document.getElementById('loginBtn').addEventListener('click', () => {
+        const email = document.getElementById('loginEmail').value.trim();
+        const pwd = document.getElementById('loginPassword').value.trim();
+        if (!email || !pwd) { showToast('请填写邮箱和密码'); return; }
+        showToast('登录成功！即将跳转首页...');
+        setTimeout(() => switchPage('home'), 1200);
+      });
+
+      // ===== 注册 =====
+      document.getElementById('registerBtn').addEventListener('click', () => {
+        const name = document.getElementById('regName').value.trim();
+        const email = document.getElementById('regEmail').value.trim();
+        const pwd = document.getElementById('regPassword').value.trim();
+        if (!name || !email || !pwd) { showToast('请填写完整信息'); return; }
+        if (pwd.length < 8) { showToast('密码至少 8 位字符'); return; }
+        showToast('注册成功！首月 5 折优惠已发放');
+        setTimeout(() => switchPage('login'), 1200);
+      });
+
+      // ===== 订购页状态 =====
+      let state = {
+        region: '香港',
+        plan: '入门型',
+        price: 29,
+        cpu: '1核',
+        mem: '1G',
+        disk: '20G',
+        bw: '100 Mbps',
+        os: 'Ubuntu 22.04',
+        cycle: 1,
+        qty: 1
+      };
+
+      const cycleLabels = { 1: '1 个月', 3: '3 个月', 6: '6 个月', 12: '12 个月' };
+      const cycleDiscount = { 1: 1, 3: 0.95, 6: 0.90, 12: 0.80 };
+
+      function updateSummary() {
+        document.getElementById('sRegion').textContent = state.region;
+        document.getElementById('sPlan').textContent = state.plan;
+        document.getElementById('sSpec').textContent = `${state.cpu} ${state.mem} ${state.disk}`;
+        document.getElementById('sBw').textContent = state.bw;
+        document.getElementById('sOs').textContent = state.os;
+        document.getElementById('sCycle').textContent = cycleLabels[state.cycle];
+        document.getElementById('sQty').textContent = state.qty + ' 台';
+
+        const total = Math.round(state.price * state.cycle * state.qty * cycleDiscount[state.cycle]);
+        document.getElementById('sTotal').textContent = `¥${total}`;
+      }
+
+      // 地域
+      document.querySelectorAll('.region-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.region-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.region = btn.getAttribute('data-region');
+          updateSummary();
+        });
+      });
+
+      // 套餐
+      document.querySelectorAll('.option-item[data-plan]').forEach(opt => {
+        opt.addEventListener('click', () => {
+          document.querySelectorAll('.option-item[data-plan]').forEach(o => o.classList.remove('active'));
+          opt.classList.add('active');
+          state.plan = opt.getAttribute('data-plan');
+          state.price = parseInt(opt.getAttribute('data-price'));
+          state.cpu = opt.getAttribute('data-cpu');
+          state.mem = opt.getAttribute('data-mem');
+          state.disk = opt.getAttribute('data-disk');
+          state.bw = opt.getAttribute('data-bw');
+          updateSummary();
+        });
+      });
+
+      // 操作系统
+      document.querySelectorAll('.os-item').forEach(os => {
+        os.addEventListener('click', () => {
+          document.querySelectorAll('.os-item').forEach(o => o.classList.remove('active'));
+          os.classList.add('active');
+          state.os = os.getAttribute('data-os');
+          updateSummary();
+        });
+      });
+
+      // 时长
+      document.querySelectorAll('.cycle-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.cycle-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.cycle = parseInt(btn.getAttribute('data-cycle'));
+          updateSummary();
+        });
+      });
+
+      // 数量
+      document.getElementById('qtyMinus').addEventListener('click', () => {
+        if (state.qty > 1) {
+          state.qty--;
+          document.getElementById('qtyValue').textContent = state.qty;
+          updateSummary();
+        }
+      });
+      document.getElementById('qtyPlus').addEventListener('click', () => {
+        if (state.qty < 50) {
+          state.qty++;
+          document.getElementById('qtyValue').textContent = state.qty;
+          updateSummary();
+        }
+      });
+
+      // 支付方式
+      document.querySelectorAll('.pay-method').forEach(pm => {
+        pm.addEventListener('click', () => {
+          document.querySelectorAll('.pay-method').forEach(p => p.classList.remove('selected'));
+          pm.classList.add('selected');
+        });
+      });
+
+      // 支付
+      document.getElementById('payBtn').addEventListener('click', () => {
+        const payMethod = document.querySelector('.pay-method.selected .pm-label')?.textContent || '支付宝';
+        const total = document.getElementById('sTotal').textContent;
+        showToast(`正在跳转${payMethod}支付 ${total}...（演示）`);
+        setTimeout(() => {
+          showToast('支付成功！服务器正在开通（演示）');
+          setTimeout(() => switchPage('home'), 1000);
+        }, 1500);
+      });
+
+      // 初始化摘要
+      updateSummary();
+
+      // 页脚
+      document.querySelectorAll('.footer-links a').forEach(link => {
+        link.addEventListener('click', (e) => {
+          e.preventDefault();
+          showToast('页面跳转（演示）');
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
