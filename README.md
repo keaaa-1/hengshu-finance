@@ -9,7 +9,7 @@
 - 用户中心：`/account`，客户可查看自己已分配的服务 IP。
 - 运营后台：`/admin`，机器、IP 池、订单、账单、模板、通知、上下游与异步任务。
 
-线上地址：**<https://hengshu.subdns.cc>**  
+线上地址：**<https://hengshu.ccwu.cc>**  
 GitHub：**<https://github.com/keaaa-1/hengshu-finance>**
 
 ![官网首页](screenshots/official.png)
@@ -143,7 +143,7 @@ npm run deploy
 部署完成后会得到一个 `*.workers.dev` 地址。当前项目已经绑定自定义域名：
 
 ```text
-https://hengshu.subdns.cc
+https://hengshu.ccwu.cc
 ```
 
 `wrangler.jsonc` 已配置：
@@ -151,14 +151,14 @@ https://hengshu.subdns.cc
 - `assets.binding = ASSETS`：静态资源由 Workers Assets 提供。
 - `assets.not_found_handling = single-page-application`：刷新 `/admin/orders` 等 SPA 路径不会 404。
 - `assets.run_worker_first = ["/api/*"]`：`/api/*` 先进入 Worker，不会被 SPA fallback 抢先返回 `index.html`。
-- `routes[0].custom_domain = true`：绑定 `hengshu.subdns.cc`。
+- `routes[0].custom_domain = true`：绑定 `hengshu.ccwu.cc`。
 - `triggers.crons = ["*/5 * * * *"]`：清理超时任务、标记到期服务。
 - `D1` 绑定名：`DB`。
 
 ### 3.5 验证
 
 ```bash
-curl https://hengshu.subdns.cc/api/health
+curl https://hengshu.ccwu.cc/api/health
 ```
 
 应返回：
@@ -234,8 +234,8 @@ Cloudflare Worker 不能直接 SSH 到服务器，因此系统使用“任务队
 每台服务器的 agent 接入命令可在后台“异步任务 → Agent 接入”里复制，例如：
 
 ```bash
-curl -fsSL https://hengshu.subdns.cc/agent.sh | sudo sh -s -- \
-  --token=YOUR_AGENT_TOKEN --url=https://hengshu.subdns.cc
+curl -fsSL https://hengshu.ccwu.cc/agent.sh | sudo sh -s -- \
+  --token=YOUR_AGENT_TOKEN --url=https://hengshu.ccwu.cc
 ```
 
 需要 `curl` 与 `jq`。agent 不监听公网端口，只主动拉取任务；建议使用 systemd 守护它。命令能力等同远程执行权限，请只对可信服务开启。
@@ -372,7 +372,7 @@ curl -fsSL https://hengshu.subdns.cc/agent.sh | sudo sh -s -- \
 - 不要在生产环境公开后台演示账号；官网上的后台入口只作为演示链接。
 - 将邮件 / 短信 API Key 移到 Cloudflare Secrets，而不是明文 D1。
 - 接入真实支付回调，生产环境不要保留“点击即支付”的演示逻辑。
-- 当前已绑定 `hengshu.subdns.cc`；可在 Cloudflare Dashboard 的 Worker 设置里查看 Custom Domain 与证书状态。
+- 当前已绑定 `hengshu.ccwu.cc`；可在 Cloudflare Dashboard 的 Worker 设置里查看 Custom Domain 与证书状态。
 - 对后台 IP 做访问限制，或接入 Cloudflare Access。
 - 定期备份 D1；为订单表与审计日志保留至少 180 天。
 - 在正式条款中补充主体信息、退款、SLA、滥用处理与数据保留策略。
