@@ -656,7 +656,7 @@ async function renderProduct(slug) {
             </div>
             <div class="summary-total"><span>合计</span><strong id="sum-total">${money(cycles[defaultCycleIndex]?.price_cents || product.price_cents)}</strong></div>
             <button class="btn btn-primary btn-large buy-button" id="buy-button" ${product.stock <= 0 ? 'disabled' : ''}>立即购买 ${icon('arrowRight', 16)}</button>
-            <p class="summary-note">${icon('lock', 12)} 演示环境不接入真实支付，支付后直接完成交付。<br>点击购买即表示同意《服务条款》。</p>
+            <p class="summary-note">${icon('lock', 12)} 支付接口由后台配置，支付成功后自动创建服务并分配 IP。<br>点击购买即表示同意《服务条款》。</p>
           </div>
         </aside>
       </div>
@@ -800,8 +800,11 @@ async function renderProduct(slug) {
 /* ============================================================
    结算
    ============================================================ */
-function paymentIcon(key) {
-  return { alipay: 'receipt', wechat: 'sms', bank: 'file', balance: 'database' }[key] || 'receipt';
+function paymentIcon(key, type = '') {
+  if (type === 'yipay') return 'receipt';
+  if (type === 'official') return 'shield';
+  if (type === 'mpay') return 'activity';
+  return { alipay: 'receipt', wechat: 'sms', bank: 'file', balance: 'database', demo: 'receipt' }[key] || 'receipt';
 }
 
 async function renderCheckout() {
@@ -817,14 +820,26 @@ async function renderCheckout() {
   const order = data.order;
   if (order.status === 'active') return renderSuccess(order, data.service);
 
-  const methods = state.site?.payment_methods || [];
-  const selectedMethod = order.payment_method || methods[0]?.key || 'alipay';
+  const channelData = await api('/api/payments/channels').catch(() => ({ channels: [] }));
+  const methods = (channelData.channels || []).length
+    ? channelData.channels.map((channel) => ({ key: channel.code, name: channel.name, type: channel.type }))
+    : (state.site?.payment_methods || []).map((method) => ({ ...method, type: method.key === 'balance' ? 'balance' : 'manual' }));
+  const selectedMethod = order.payment_method && methods.some((method) => method.key === order.payment_method)
+    ? order.payment_method
+    : methods[0]?.key || 'demo';
+  const methodCopy = (method) => method.type === 'demo'
+    ? '演示支付，点击后直接完成交付'
+    : method.type === 'balance'
+      ? `余额 ${money(state.user?.balance_cents || 0)}`
+      : method.type === 'manual'
+        ? '转账后由客服确认交付'
+        : '跳转到支付网关完成付款';
   const methodHTML = methods.map((method) => `
     <label class="pay-method ${method.key === selectedMethod ? 'active' : ''}">
       <input type="radio" name="payment_method" value="${esc(method.key)}" ${method.key === selectedMethod ? 'checked' : ''}>
       <span class="pm-radio"></span>
-      <span class="pm-copy"><strong>${esc(method.name)}</strong><small>${method.key === 'balance' ? `余额 ${money(state.user?.balance_cents || 0)}` : method.key === 'bank' ? '转账后由客服确认交付' : '演示环境直接完成支付'}</small></span>
-      <span class="pm-icon">${icon(paymentIcon(method.key), 20)}</span>
+      <span class="pm-copy"><strong>${esc(method.name)}</strong><small>${methodCopy(method)}</small></span>
+      <span class="pm-icon">${icon(paymentIcon(method.key, method.type), 20)}</span>
     </label>
   `).join('');
 
@@ -847,9 +862,9 @@ async function renderCheckout() {
           </div>
 
           <div class="order-card">
-            <div class="card-heading"><h2>支付方式</h2><span>演示环境</span></div>
+            <div class="card-heading"><h2>支付方式</h2><span>后台已配置</span></div>
             <div class="pay-method-list" id="pay-methods">${methodHTML}</div>
-            <div class="inline-note">${icon('warning', 15)} 生产环境请接入支付宝、微信或对公转账的异步回调后再自动交付。</div>
+            <div class="inline-note">${icon('lock', 15)} 支付接口由后台「支付接口」统一配置；异步回调成功后自动交付。</div>
           </div>
 
           <div class="order-card">
@@ -889,12 +904,22 @@ async function renderCheckout() {
     if (button.disabled) return;
     button.disabled = true;
     button.textContent = '正在支付…';
-    const method = document.querySelector('input[name="payment_method"]:checked')?.value || 'alipay';
+    const methodKey = document.querySelector('input[name="payment_method"]:checked')?.value || 'demo';
+    const method = methods.find((item) => item.key === methodKey) || methods[0];
     try {
-      const result = await api(`/api/orders/${encodeURIComponent(order.order_no)}/pay`, { method: 'POST', body: { payment_method: method } });
-      toast('支付成功，服务已开通', 'success');
-      renderSuccess(order, result.service);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (method?.type === 'demo' || method?.type === 'balance' || method?.type === 'manual') {
+        const result = await api(`/api/orders/${encodeURIComponent(order.order_no)}/pay`, { method: 'POST', body: { payment_method: method.key } });
+        toast('支付成功，服务已开通', 'success');
+        renderSuccess(order, result.service);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      const payment = await api(`/api/orders/${encodeURIComponent(order.order_no)}/payments`, { method: 'POST', body: { channel: method.key } });
+      if (payment.mode === 'redirect' && payment.url) {
+        window.location.href = payment.url;
+        return;
+      }
+      throw new Error('支付接口没有返回支付地址');
     } catch (error) {
       toast(error.message, 'error');
       button.disabled = false;

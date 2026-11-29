@@ -32,6 +32,7 @@ const PAGE_META = {
   '/admin/suppliers': ['上下游', '上下游配置', '支持魔方财务与自定义 HTTP 接口'],
   '/admin/settings': ['系统设置', '系统设置', '站点身份、交易与支付配置'],
   '/admin/logs': ['审计日志', '审计日志', '后台操作与接口调用记录'],
+  '/admin/payments': ['支付接口', '支付接口', '易支付、官方接口与 MPay 配置'],
   '/admin/tasks': ['异步任务', '异步任务', '服务重启、命令执行与 agent 回报'],
 };
 
@@ -56,6 +57,7 @@ const NAV = [
       { path: '/admin/customers', label: '客户账户', icon: 'users' },
       { path: '/admin/coupons', label: '优惠码', icon: 'ticket' },
       { path: '/admin/campaigns', label: '活动政策', icon: 'megaphone' },
+      { path: '/admin/payments', label: '支付接口', icon: 'key' },
     ],
   },
   {
@@ -168,6 +170,7 @@ export async function renderAdminRoute(root, path) {
     else if (path === '/admin/notifications') await notificationsPage();
     else if (path === '/admin/suppliers') await suppliersPage();
     else if (path === '/admin/settings') await settingsPage();
+    else if (path === '/admin/payments') await paymentsPage();
     else if (path === '/admin/tasks') await tasksAdminPage();
     else if (path === '/admin/logs') await logsPage();
     else {
@@ -1716,6 +1719,125 @@ async function suppliersPage() {
         await api(`/api/admin/suppliers/${supplier.id}`, { method: 'DELETE' });
         toast('供应商已删除', 'success');
         await suppliersPage();
+      },
+    });
+  }));
+}
+
+/* ============================================================
+   Payment channels
+   ============================================================ */
+const PAYMENT_TYPE_LABEL = { demo: '演示支付', yipay: '易支付', official: '官方接口', mpay: 'MPay' };
+
+async function paymentsPage() {
+  const data = await api('/api/admin/payments');
+  const channels = data.channels || [];
+  const rows = channels.map((channel) => `
+    <tr>
+      <td><span class="strong">${esc(channel.name)}</span><div class="mono" style="color:var(--muted);font-size:10px">${esc(channel.code)}</div></td>
+      <td><span class="tag ${channel.type === 'demo' ? '' : 'tag-accent'}">${PAYMENT_TYPE_LABEL[channel.type] || channel.type}</span></td>
+      <td class="mono" style="max-width:260px;white-space:normal">${esc(channel.config?.gateway_url || '—')}</td>
+      <td>${channel.enabled ? '<span class="status-pill success">启用</span>' : '<span class="status-pill">停用</span>'}</td>
+      <td class="num">${channel.sort || 0}</td>
+      <td><div class="actions"><button data-test-payment="${channel.id}">检测配置</button><button data-edit-payment="${channel.id}">编辑</button><button data-delete-payment="${channel.id}">删除</button></div></td>
+    </tr>
+  `).join('');
+  setContent(`
+    ${pageHead('支付接口', '在后台配置易支付、官方接口与 MPay，不需要改代码。启用后会出现在前台结算页。', `<button class="btn btn-primary" data-new-payment>${icon('plus', 13)} 添加支付接口</button>`, 'PAYMENTS / GATEWAYS')}
+    <div class="notice-box info">${icon('key', 14)}<div>易支付常用字段：接口地址、商户 PID、商户密钥、支付类型（支付宝/微信）。官方接口：网关地址、AppID、商户私钥、平台公钥，按 JSON 网关转发。MPay：网关地址、商户号、API Key、签名方式。演示支付只用于本地体验，不会产生真实扣款。</div></div>
+    <div class="panel">
+      <div class="data-table-wrap"><table class="data-table"><thead><tr><th>接口</th><th>类型</th><th>网关</th><th>状态</th><th>排序</th><th>操作</th></tr></thead><tbody>
+        ${rows || `<tr><td colspan="6">${empty('还没有支付接口', '点击右上角添加易支付、官方接口或 MPay。')}</td></tr>`}
+      </tbody></table></div>
+      <div class="panel-foot"><span>${channels.length} 个支付接口</span><span>PAYMENT CHANNELS</span></div>
+    </div>
+    <div class="notice-box">${icon('warning', 14)}<div>支付回调地址由系统自动生成：<code>/api/payments/notify/接口标识</code>。在易支付 / MPay 后台把异步通知地址填成这个地址；官方接口的 notify_url 也会自动带上。</div></div>
+  `);
+
+  const openPayment = (channel = null) => {
+    const c = channel || { type: 'yipay', name: '', code: '', enabled: false, sort: 0, config: {} };
+    const config = c.config || {};
+    openDrawer({
+      title: channel ? '编辑支付接口' : '添加支付接口',
+      subtitle: '配置保存在 D1，前台结算页会自动读取启用项',
+      width: 680,
+      body: `<form id="payment-form">
+        <div class="form-grid">
+          <div class="field"><label>名称 <span class="req">*</span></label><input name="name" value="${esc(c.name || '')}" placeholder="如：易支付 · 支付宝" required></div>
+          <div class="field"><label>接口标识</label><input name="code" value="${esc(c.code || '')}" placeholder="留空自动生成，如 yipay"></div>
+          <div class="field"><label>接口类型</label><select name="type">${option('yipay', '易支付', c.type)}${option('official', '官方接口', c.type)}${option('mpay', 'MPay', c.type)}${option('demo', '演示支付', c.type)}</select></div>
+          <div class="field"><label>状态</label><label class="inline-check" style="margin-top:8px"><input type="checkbox" name="enabled" ${c.enabled ? 'checked' : ''}> 启用</label></div>
+          <div class="field"><label>排序</label><input name="sort" type="number" value="${c.sort || 0}"></div>
+          <div class="field full"><label>网关 / 接口地址</label><input name="gateway_url" value="${esc(config.gateway_url || '')}" placeholder="https://pay.example.com/submit.php"></div>
+          <div class="field"><label>商户号 / PID</label><input name="merchant_id" value="${esc(config.merchant_id || '')}" placeholder="易支付 PID / MPay 商户号"></div>
+          <div class="field"><label>App ID</label><input name="app_id" value="${esc(config.app_id || '')}" placeholder="官方接口 AppID"></div>
+          <div class="field"><label>API Key / 商户密钥</label><input name="api_key" type="password" value="${esc(config.api_key || '')}" placeholder="易支付 / MPay 密钥"></div>
+          <div class="field"><label>支付类型</label><select name="pay_type">${option('alipay', '支付宝', config.pay_type)}${option('wxpay', '微信支付', config.pay_type)}</select></div>
+          <div class="field"><label>签名方式</label><select name="sign_type">${option('MD5', 'MD5', config.sign_type)}${option('SHA256', 'HMAC-SHA256', config.sign_type)}</select></div>
+          <div class="field"><label>站点名称</label><input name="sitename" value="${esc(config.sitename || '衡枢IDC')}" placeholder="易支付 sitename"></div>
+          <div class="field"><label>请求方式</label><select name="method">${option('POST', 'POST JSON', config.method)}${option('GET', 'GET 跳转', config.method)}</select></div>
+          <div class="field full"><label>官方接口商户私钥（PKCS#8 PEM）</label><textarea name="private_key" style="font-family:var(--mono);font-size:10px;min-height:90px" placeholder="-----BEGIN PRIVATE KEY-----">${esc(config.private_key || '')}</textarea></div>
+          <div class="field full"><label>官方接口平台公钥（SPKI PEM）</label><textarea name="public_key" style="font-family:var(--mono);font-size:10px;min-height:90px" placeholder="-----BEGIN PUBLIC KEY-----">${esc(config.public_key || '')}</textarea></div>
+        </div>
+      </form>`,
+      footer: `<span class="left">密钥仅后台可见，前台只返回接口名称</span><button class="btn btn-outline" data-drawer-close>取消</button><button class="btn btn-primary" type="submit" form="payment-form">${channel ? '保存' : '创建'}</button>`,
+      onMount: (root) => {
+        root.querySelector('#payment-form').addEventListener('submit', async (event) => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          const payload = {
+            name: formValue(form, 'name'),
+            code: formValue(form, 'code'),
+            type: formValue(form, 'type'),
+            enabled: checked(form, 'enabled'),
+            sort: Number(formValue(form, 'sort') || 0),
+            config: {
+              gateway_url: formValue(form, 'gateway_url'),
+              merchant_id: formValue(form, 'merchant_id'),
+              app_id: formValue(form, 'app_id'),
+              api_key: formValue(form, 'api_key'),
+              pay_type: formValue(form, 'pay_type'),
+              sign_type: formValue(form, 'sign_type'),
+              sitename: formValue(form, 'sitename'),
+              method: formValue(form, 'method'),
+              private_key: formValue(form, 'private_key'),
+              public_key: formValue(form, 'public_key'),
+            },
+          };
+          try {
+            if (channel) await api(`/api/admin/payments/${channel.id}`, { method: 'PUT', body: payload });
+            else await api('/api/admin/payments', { method: 'POST', body: payload });
+            toast(channel ? '支付接口已更新' : '支付接口已创建', 'success');
+            closeDrawer();
+            await paymentsPage();
+          } catch (error) {
+            toast(error.message, 'error');
+          }
+        });
+      },
+    });
+  };
+
+  document.querySelector('[data-new-payment]')?.addEventListener('click', () => openPayment());
+  document.querySelectorAll('[data-edit-payment]').forEach((button) => button.addEventListener('click', () => openPayment(channels.find((c) => String(c.id) === button.dataset.editPayment))));
+  document.querySelectorAll('[data-test-payment]').forEach((button) => button.addEventListener('click', async () => {
+    try {
+      const result = await api(`/api/admin/payments/${button.dataset.testPayment}/test`, { method: 'POST' });
+      toast(`配置可用：${PAYMENT_TYPE_LABEL[result.type] || result.type}`, 'success');
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  }));
+  document.querySelectorAll('[data-delete-payment]').forEach((button) => button.addEventListener('click', () => {
+    const channel = channels.find((c) => String(c.id) === button.dataset.deletePayment);
+    confirmAction({
+      title: '删除支付接口',
+      message: `确认删除「${channel?.name}」？已创建订单不受影响。`,
+      label: '删除',
+      onConfirm: async () => {
+        await api(`/api/admin/payments/${channel.id}`, { method: 'DELETE' });
+        toast('支付接口已删除', 'success');
+        await paymentsPage();
       },
     });
   }));

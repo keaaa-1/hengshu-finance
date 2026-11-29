@@ -33,7 +33,7 @@ GitHub：**<https://github.com/keaaa-1/hengshu-finance>**
 - 周期售价：每台机器可配置按天、按月、按年周期，周期价格独立。
 - 订单结算：购买时长、数量、优惠码、活动自动匹配、服务端重新计算金额。
 - 演示支付：支付后创建服务、发票、到期时间，扣减库存，更新订单状态。
-- 服务控制：客户可在用户中心发起重启、执行命令，查看任务记录；IP 始终不对客户展示。
+- 服务控制：客户可在用户中心查看 IP、发起重启、执行命令与查看任务记录。
 - 用户中心：我的服务、订单、账单 / 发票下载、自动续费开关、账户资料、密码修改。
 - 站点模板：多套站点主题，可在后台启用并立即影响商城首屏。
 
@@ -129,6 +129,7 @@ npm run db:migrate
 - `migrations/0003_ip_pool.sql`：多 IP 池
 - `migrations/0004_service_controls.sql`：重启 / 命令任务队列
 - `migrations/0005_control_seed.sql`：控制权限补充
+- `migrations/0006_payment_channels.sql`：后台支付接口
 
 如果不想在正式环境保留演示机器 / 订单，请在执行前编辑或删除 `0002_seed.sql`。
 
@@ -217,7 +218,7 @@ git push
 
 - 一台机器可以有多个 IP，后台“机器与库存 → IP 地址池”每行一个。
 - 订单支付前同时校验库存与可用 IP 数量；数量不足会提示补充。
-- 客户购买 3 台机器会分配 3 个 IP，并写入该服务；客户的 API 和服务页面都不会返回 IP。
+- 客户购买 3 台机器会分配 3 个 IP，并写入该服务；客户在订单与用户中心可以看到完整 IP。
 - 退款时自动把该订单的 IP 释放回池中。
 - 可以给库存 12 台的机器准备 12 个 IP，也可以先准备部分 IP，后续在后台补充。
 
@@ -284,15 +285,26 @@ curl -fsSL https://hengshu.ccwu.cc/agent.sh | sudo sh -s -- \
 
 不同版本的魔方财务接口路径可能不同，请以实际上游文档为准，在“供应商 → 编辑 → 高级配置”里调整路径。当前实现是一个可用的 HTTP 适配层，不绑定某个特定魔方版本的字段映射；如上游返回字段不同，可扩展 `src/connectors.js` 中的 `pickArray` 与订单推送 payload。
 
-### 4.6 支付
+### 4.6 支付接口
 
-当前结算使用**演示支付**：点击支付后直接完成服务创建与库存扣减，不调用真实支付网关。
+后台「交易 → 支付接口」可以直接配置，不需要改代码：
 
-上线前应在 `src/api/public.js` 的 `payOrder` 中替换为真实支付：
+- **演示支付**：点击后直接完成交付，仅用于本地体验。
+- **易支付**：接口地址、商户 PID、商户密钥、支付宝/微信类型；按 MD5 签名跳转，异步通知自动验签。
+- **官方接口**：网关地址、AppID、商户私钥、平台公钥；按 RSA2（SHA256withRSA）签名并以 JSON 提交，适用于官方/自建支付网关。
+- **MPay**：网关地址、商户号、API Key；支持 MD5 或 HMAC-SHA256 签名。
 
-1. 创建支付单并跳转第三方收银台。
-2. 增加异步回调接口，验签后将订单置为已支付。
-3. 把“创建服务 / 扣库存 / 开票 / 发通知”移动到回调成功后执行，避免前端直接触发交付。
+启用后前台结算页自动显示。支付回调地址自动生成：
+
+```text
+https://你的域名/api/payments/notify/接口标识
+```
+
+例如易支付回调：`https://hengshu.ccwu.cc/api/payments/notify/yipay`。回调验签、金额校验通过后会自动创建服务、分配 IP、扣库存、开票并发送通知。
+
+密钥保存在 D1 的 `payment_channels` 表，前台只返回接口名称，不返回配置。正式环境建议把密钥迁移到 Cloudflare Secrets。
+
+![后台支付接口](screenshots/admin-payments.png)
 
 ### 4.7 模板
 
@@ -311,7 +323,8 @@ curl -fsSL https://hengshu.ccwu.cc/agent.sh | sudo sh -s -- \
 │  ├─ 0002_seed.sql          # 演示数据
 │  ├─ 0003_ip_pool.sql       # 多 IP 池
 │  ├─ 0004_service_controls.sql # 服务控制 / 异步任务
-│  └─ 0005_control_seed.sql  # 控制权限补充
+│  ├─ 0005_control_seed.sql  # 控制权限补充
+│  └─ 0006_payment_channels.sql # 支付接口
 ├─ public/
 │  ├─ index.html             # SPA 入口
 │  ├─ favicon.svg
@@ -329,6 +342,8 @@ curl -fsSL https://hengshu.ccwu.cc/agent.sh | sudo sh -s -- \
 │  ├─ ips.js                 # IP 池分配、释放与同步
 │  ├─ notifications.js       # 邮件 / 短信发送与记录
 │  ├─ connectors.js          # 魔方财务 / 自定义 HTTP 适配
+│  ├─ payments.js            # 支付接口、签名与回调交付
+│  ├─ md5.js                 # 支付 MD5 签名
 │  └─ api/
 │     ├─ public.js           # 前台 + 用户 API
 │     └─ admin.js            # 运营后台 API
@@ -358,7 +373,8 @@ curl -fsSL https://hengshu.ccwu.cc/agent.sh | sudo sh -s -- \
 | `coupons` | 优惠码、范围、门槛、有效期 |
 | `campaigns` | 自动活动与前台横幅 |
 | `templates` | 站点 / 邮件 / 短信 / 机器预设 |
-| `settings` | 站点、支付、通知、上下游等键值配置 |
+| `settings` | 站点、通知、上下游等键值配置 |
+| `payment_channels` | 易支付 / 官方接口 / MPay 配置与启用状态 |
 | `suppliers` | 上游 / 下游供应商与 API 配置 |
 | `upstream_products` | 同步到的上游商品缓存 |
 | `notifications` | 邮件 / 短信发送记录 |
@@ -371,7 +387,7 @@ curl -fsSL https://hengshu.ccwu.cc/agent.sh | sudo sh -s -- \
 - 生产环境的 `admin@hengshu.cn` 密码已在部署时更换，不写入仓库；本地演示密码见上方表格。
 - 不要在生产环境公开后台演示账号；官网上的后台入口只作为演示链接。
 - 将邮件 / 短信 API Key 移到 Cloudflare Secrets，而不是明文 D1。
-- 接入真实支付回调，生产环境不要保留“点击即支付”的演示逻辑。
+- 支付接口在后台配置；生产环境关闭「演示支付」，启用真实网关并核对回调验签。
 - 当前已绑定 `hengshu.ccwu.cc`；可在 Cloudflare Dashboard 的 Worker 设置里查看 Custom Domain 与证书状态。
 - 对后台 IP 做访问限制，或接入 Cloudflare Access。
 - 定期备份 D1；为订单表与审计日志保留至少 180 天。

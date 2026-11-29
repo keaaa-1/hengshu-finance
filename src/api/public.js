@@ -43,6 +43,14 @@ import {
 } from '../auth.js';
 import { notifyOrderPaid, sendTemplatedNotification, testNotification } from '../notifications.js';
 import { allocateProductIps, assignIpToService, attachIpsToService, countAvailableIps, releaseOrderIps } from '../ips.js';
+import {
+  channelByCode,
+  channelById,
+  createGatewayPayment,
+  enabledPaymentChannels,
+  fulfillPaidOrder,
+  verifyPaymentNotify,
+} from '../payments.js';
 
 function includeRoute(path, prefix) {
   return path === prefix || path.startsWith(`${prefix}/`);
@@ -57,6 +65,10 @@ export async function handlePublic(request, env, ctx, url, path) {
   }
 
   if (path === '/api/home' && method === 'GET') return home(db);
+
+  if (path === '/api/payments/channels' && method === 'GET') return publicPaymentChannels(db);
+  const notifyMatch = path.match(/^\/api\/payments\/notify\/([^/]+)$/);
+  if (notifyMatch && (method === 'GET' || method === 'POST')) return paymentNotify(db, ctx, notifyMatch[1], request);
 
 
   if (path === '/api/catalog' && method === 'GET') return catalog(db, url);
@@ -85,6 +97,9 @@ export async function handlePublic(request, env, ctx, url, path) {
 
   const payMatch = path.match(/^\/api\/orders\/([^/]+)\/pay$/);
   if (payMatch && method === 'POST') return payOrder(db, request, ctx, payMatch[1]);
+
+  const paymentMatch = path.match(/^\/api\/orders\/([^/]+)\/payments$/);
+  if (paymentMatch && method === 'POST') return createOrderPayment(db, request, ctx, paymentMatch[1]);
 
   if (path === '/api/account' && method === 'GET') return account(db, request);
   if (path === '/api/account/profile' && method === 'PUT') return updateProfile(db, request);
@@ -473,6 +488,59 @@ async function orderDetail(db, request, no) {
     invoice: invoice || null,
     service: publicServiceRow(service, { admin: user.role === 'admin' }),
   });
+}
+
+async function publicPaymentChannels(db) {
+  const channels = await enabledPaymentChannels(db);
+  return ok({
+    channels: channels.map(({ id, code, name, type }) => ({ id, code, name, type })),
+  });
+}
+
+async function createOrderPayment(db, request, ctx, no) {
+  const { order } = await loadOrderForUser(db, request, no);
+  if (order.status === 'active') return ok({ already_paid: true });
+  if (order.status !== 'pending_payment') throw new HttpError('当前订单状态不能支付', 409);
+  const body = await readJson(request);
+  let channel = int(body.channel_id) ? await channelById(db, int(body.channel_id)) : null;
+  if (!channel && body.channel) channel = await channelByCode(db, str(body.channel, 40));
+  if (!channel) channel = (await enabledPaymentChannels(db))[0];
+  if (!channel || !channel.enabled) throw new HttpError('支付接口未启用，请联系管理员', 422);
+  const payment = await createGatewayPayment(db, request, order, channel);
+  await db
+    .prepare("UPDATE orders SET payment_method = ?, updated_at = datetime('now') WHERE id = ? AND status = 'pending_payment'")
+    .bind(channel.code, order.id)
+    .run();
+  return ok({ ...payment, channel: { id: channel.id, code: channel.code, name: channel.name, type: channel.type } });
+}
+
+async function paymentNotify(db, ctx, code, request) {
+  const channel = await channelByCode(db, code);
+  if (!channel || !channel.enabled) throw new HttpError('支付接口不存在或未启用', 404);
+  const url = new URL(request.url);
+  const params = Object.fromEntries(url.searchParams.entries());
+  if (request.method === 'POST') {
+    const contentType = request.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      Object.assign(params, await readJson(request).catch(() => ({})));
+    } else {
+      const form = await request.formData().catch(() => null);
+      if (form) for (const [key, value] of form.entries()) params[key] = String(value);
+    }
+  }
+  const result = await verifyPaymentNotify(db, channel, params);
+  if (!result.orderNo) throw new HttpError('回调缺少订单号', 422);
+  const order = await db.prepare('SELECT * FROM orders WHERE order_no = ?').bind(result.orderNo).first();
+  if (!order) throw new HttpError('订单不存在', 404);
+  if (order.status === 'active') {
+    return channel.type === 'yipay' ? new Response('success') : ok({ ok: true, already_paid: true });
+  }
+  if (order.status !== 'pending_payment') throw new HttpError('订单状态不能交付', 409);
+  if (!Number.isFinite(result.amountCents) || Math.abs(result.amountCents - order.total_cents) > 1) {
+    throw new HttpError('回调金额与订单金额不一致', 409);
+  }
+  await fulfillPaidOrder(db, order, { method: channel.code, ctx });
+  return channel.type === 'yipay' ? new Response('success') : ok({ ok: true });
 }
 
 async function payOrder(db, request, ctx, no) {

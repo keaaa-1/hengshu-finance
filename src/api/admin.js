@@ -148,6 +148,14 @@ export async function handleAdmin(request, env, ctx, url, path) {
   const userId = routeId(sub, '/users');
   if (userId && method === 'PUT') return updateUser(db, request, user, userId);
 
+  if (sub === '/payments' && method === 'GET') return listPaymentChannels(db);
+  if (sub === '/payments' && method === 'POST') return createPaymentChannel(db, request, user);
+  const paymentId = routeId(sub, '/payments');
+  if (paymentId && method === 'PUT') return updatePaymentChannel(db, request, user, paymentId);
+  if (paymentId && method === 'DELETE') return deletePaymentChannel(db, request, user, paymentId);
+  const paymentTest = sub.match(/^\/payments\/(\d+)\/test$/);
+  if (paymentTest && method === 'POST') return testPaymentChannel(db, user, int(paymentTest[1]));
+
   if (sub === '/notifications' && method === 'GET') return listNotifications(db);
   if (sub === '/notifications/test' && method === 'POST') return sendTest(db, request, user);
 
@@ -1071,6 +1079,96 @@ async function updateUser(db, request, user, id) {
   await db.prepare('UPDATE users SET status = ? WHERE id = ?').bind(status, id).run();
   await audit(db, request, user, 'user.status', 'user', id, `将用户状态设为 ${status}`);
   return ok({ status });
+}
+
+const PAYMENT_TYPES = ['demo', 'yipay', 'official', 'mpay'];
+
+function paymentChannelRow(row) {
+  return {
+    ...row,
+    config: jsonParse(row.config_json, {}),
+    config_json: undefined,
+    enabled: !!row.enabled,
+  };
+}
+
+function paymentChannelInput(body) {
+  const type = PAYMENT_TYPES.includes(body.type) ? body.type : 'demo';
+  const name = str(body.name, 60) || ({ demo: '演示支付', yipay: '易支付', official: '官方接口', mpay: 'MPay' }[type]);
+  let code = str(body.code, 40).toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  if (!code) code = type === 'demo' ? 'demo' : `${type}_${Date.now().toString(36)}`;
+  const config = typeof body.config === 'string' ? jsonParse(body.config, {}) : body.config && typeof body.config === 'object' ? body.config : {};
+  return {
+    code,
+    name,
+    type,
+    config,
+    enabled: body.enabled === true || body.enabled === 1 || body.enabled === '1' ? 1 : 0,
+    sort: int(body.sort) || 0,
+  };
+}
+
+async function listPaymentChannels(db) {
+  const { results } = await db.prepare('SELECT * FROM payment_channels ORDER BY sort ASC, id ASC').all();
+  return ok({ channels: (results || []).map(paymentChannelRow) });
+}
+
+async function createPaymentChannel(db, request, user) {
+  const body = await readJson(request);
+  const data = paymentChannelInput(body);
+  if (!data.name) throw new HttpError('请填写支付接口名称', 422);
+  try {
+    const result = await db
+      .prepare('INSERT INTO payment_channels (code, name, type, config_json, enabled, sort) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(data.code, data.name, data.type, JSON.stringify(data.config), data.enabled, data.sort)
+      .run();
+    await audit(db, request, user, 'payment.create', 'payment', result.meta.last_row_id, `新增支付接口 ${data.name}`);
+    return ok({ id: result.meta.last_row_id }, 201);
+  } catch (error) {
+    if (String(error.message).includes('UNIQUE')) throw new HttpError('支付接口标识已存在', 409);
+    throw error;
+  }
+}
+
+async function updatePaymentChannel(db, request, user, id) {
+  const row = await db.prepare('SELECT * FROM payment_channels WHERE id = ?').bind(id).first();
+  if (!row) throw new HttpError('支付接口不存在', 404);
+  const data = paymentChannelInput(await readJson(request));
+  if (!data.name) throw new HttpError('请填写支付接口名称', 422);
+  try {
+    await db
+      .prepare("UPDATE payment_channels SET code = ?, name = ?, type = ?, config_json = ?, enabled = ?, sort = ?, updated_at = datetime('now') WHERE id = ?")
+      .bind(data.code, data.name, data.type, JSON.stringify(data.config), data.enabled, data.sort, id)
+      .run();
+    await audit(db, request, user, 'payment.update', 'payment', id, `修改支付接口 ${data.name}`);
+    return ok({ id });
+  } catch (error) {
+    if (String(error.message).includes('UNIQUE')) throw new HttpError('支付接口标识已存在', 409);
+    throw error;
+  }
+}
+
+async function deletePaymentChannel(db, request, user, id) {
+  const row = await db.prepare('SELECT * FROM payment_channels WHERE id = ?').bind(id).first();
+  if (!row) throw new HttpError('支付接口不存在', 404);
+  await db.prepare('DELETE FROM payment_channels WHERE id = ?').bind(id).run();
+  await audit(db, request, user, 'payment.delete', 'payment', id, `删除支付接口 ${row.name}`);
+  return ok({ deleted: true });
+}
+
+async function testPaymentChannel(db, user, id) {
+  const row = await db.prepare('SELECT * FROM payment_channels WHERE id = ?').bind(id).first();
+  if (!row) throw new HttpError('支付接口不存在', 404);
+  const config = jsonParse(row.config_json, {});
+  const required = {
+    demo: [],
+    yipay: ['gateway_url', 'merchant_id', 'api_key'],
+    official: ['gateway_url', 'app_id', 'private_key', 'public_key'],
+    mpay: ['gateway_url', 'merchant_id', 'api_key'],
+  }[row.type] || [];
+  const missing = required.filter((key) => !String(config[key] || '').trim());
+  if (missing.length) throw new HttpError(`缺少配置：${missing.join('、')}`, 422);
+  return ok({ ok: true, type: row.type });
 }
 
 async function listNotifications(db) {
