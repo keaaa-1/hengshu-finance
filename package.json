@@ -1,0 +1,19 @@
+{
+  "name": "hengshu-idc-finance",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "衡枢财务系统 · 基于 Cloudflare Workers + D1 的 IDC 销售与财务平台",
+  "scripts": {
+    "dev": "node dev-server.mjs",
+    "dev:reset": "node dev-server.mjs --reset",
+    "deploy": "wrangler deploy",
+    "db:create": "wrangler d1 create hengshu-idc",
+    "db:migrate": "wrangler d1 migrations apply hengshu-idc --remote",
+    "db:migrate:local": "wrangler d1 migrations apply hengshu-idc --local",
+    "db:seed": "wrangler d1 execute hengshu-idc --remote --file=./migrations/0002_seed.sql"
+  },
+  "devDependencies": {
+    "wrangler": "^4.132.0"
+  }
+}
