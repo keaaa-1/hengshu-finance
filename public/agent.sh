@@ -1,14 +1,14 @@
 #!/bin/sh
 # 衡枢 IDC · 服务器 agent
 # 用法：
-#   curl -fsSL https://hengshu.subdns.cc/agent.sh | sudo sh -s -- \
-#     --token=YOUR_AGENT_TOKEN --url=https://hengshu.subdns.cc
+#   curl -fsSL https://hengshu.ccwu.cc/agent.sh | sudo sh -s -- \
+#     --token=YOUR_AGENT_TOKEN --url=https://hengshu.ccwu.cc
 #
 # 依赖：curl、jq、sh。只从衡枢财务系统拉取任务，不监听公网端口。
 set -eu
 
 TOKEN=""
-BASE_URL="https://hengshu.subdns.cc"
+BASE_URL="https://hengshu.ccwu.cc"
 POLL_SECONDS="10"
 
 for arg in "$@"; do
