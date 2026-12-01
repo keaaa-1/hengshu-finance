@@ -337,7 +337,7 @@ async function createOrder(db, request, ctx) {
   const quantity = Math.min(100, Math.max(1, int(body.quantity, 1)));
   if (product.stock < quantity) throw new HttpError('库存不足，请减少数量或联系客服', 409);
   const availableIps = await countAvailableIps(db, product.id);
-  if (availableIps < quantity) throw new HttpError(`IP 池库存不足：需要 ${quantity} 个，当前可用 ${availableIps} 个，请联系客服补充`, 409);
+  if (availableIps < 1) throw new HttpError('IP 池库存不足：当前没有可用 IP，请联系客服补充', 409);
   const quote = await priceQuote(
     db,
     serialized,
@@ -577,8 +577,8 @@ async function payOrder(db, request, ctx, no) {
     : null;
   if (!product) throw new HttpError('订单关联的机器不存在', 409);
   const availableIps = await countAvailableIps(db, product.id);
-  if (availableIps < order.quantity) {
-    throw new HttpError(`IP 池库存不足：需要 ${order.quantity} 个，当前可用 ${availableIps} 个，请联系管理员补充`, 409);
+  if (availableIps < 1) {
+    throw new HttpError('IP 池库存不足：当前没有可用 IP，请联系管理员补充', 409);
   }
 
   let stockTaken = false;
@@ -601,7 +601,7 @@ async function payOrder(db, request, ctx, no) {
       balanceTaken = true;
     }
 
-    allocated = await allocateProductIps(db, product.id, order.quantity, order.id);
+    allocated = await allocateProductIps(db, product.id, 1, order.id);
     const ipText = allocated.map((ip) => ip.ip_address).join(', ');
     let service = await db.prepare('SELECT * FROM services WHERE order_id = ?').bind(order.id).first();
     if (!service) {

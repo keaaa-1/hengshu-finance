@@ -227,7 +227,7 @@ export async function fulfillPaidOrder(db, order, { method, ctx, request = null,
     : null;
   if (!product) throw new HttpError('订单关联的机器不存在', 409);
   const available = await countAvailableIps(db, product.id);
-  if (available < order.quantity) throw new HttpError(`IP 池库存不足：需要 ${order.quantity} 个，当前可用 ${available} 个`, 409);
+  if (available < 1) throw new HttpError('IP 池库存不足：当前没有可用 IP，请联系管理员补充', 409);
 
   let stockTaken = false;
   let allocated = [];
@@ -238,7 +238,7 @@ export async function fulfillPaidOrder(db, order, { method, ctx, request = null,
       .run();
     if ((stock.meta?.changes || 0) < 1) throw new HttpError('库存不足', 409);
     stockTaken = true;
-    allocated = await allocateProductIps(db, product.id, order.quantity, order.id);
+    allocated = await allocateProductIps(db, product.id, 1, order.id);
     const ipText = allocated.map((ip) => ip.ip_address).join(', ');
     let service = current;
     if (!service) {

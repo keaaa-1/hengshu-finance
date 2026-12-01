@@ -987,13 +987,13 @@ async function updateOrderStatus(db, request, user, id) {
     const product = await db.prepare('SELECT * FROM products WHERE id = ?').bind(order.product_id).first();
     if (!product) throw new HttpError('订单关联的机器不存在', 409);
     const availableIps = await countAvailableIps(db, product.id);
-    if (availableIps < order.quantity) throw new HttpError(`IP 池库存不足：需要 ${order.quantity} 个，当前可用 ${availableIps} 个`, 409);
+    if (availableIps < 1) throw new HttpError(`IP 池库存不足：需要 ${order.quantity} 个，当前可用 ${availableIps} 个`, 409);
     const stockResult = await db
       .prepare('UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?')
       .bind(order.quantity, order.product_id, order.quantity)
       .run();
     if ((stockResult.meta?.changes || 0) < 1) throw new HttpError('库存不足，无法标记支付', 409);
-    const ips = await allocateProductIps(db, product.id, order.quantity, id);
+    const ips = await allocateProductIps(db, product.id, 1, id);
     const ipText = ips.map((ip) => ip.ip_address).join(', ');
     await db.prepare("UPDATE orders SET status = 'active', paid_at = datetime('now'), payment_method = 'admin', ip_address = ?, updated_at = datetime('now') WHERE id = ?").bind(ipText, id).run();
     await db.prepare("UPDATE invoices SET status = 'paid', paid_at = datetime('now') WHERE order_id = ?").bind(id).run();

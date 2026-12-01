@@ -553,7 +553,7 @@ async function productsPage() {
         <div class="form-section">
           <div class="form-section-title">网络与规格 / SPECS</div>
           <div class="form-grid">
-            <div class="field full"><label>IP 地址池（每行一个）</label><textarea name="ip_addresses" placeholder="203.0.113.21&#10;203.0.113.22&#10;203.0.113.23">${esc((product?.ip_addresses || (product?.ip_address ? [product.ip_address] : [])).join('\n'))}</textarea><span class="help">库存 12 台可填写 12 个 IP；支付时按购买数量分配，客户购买后可见。已分配的 IP 不会被删除。</span></div>
+            <div class="field full"><label>IP 地址池（每行一个）</label><textarea name="ip_addresses" placeholder="203.0.113.21&#10;203.0.113.22&#10;203.0.113.23">${esc((product?.ip_addresses || (product?.ip_address ? [product.ip_address] : [])).join('\n'))}</textarea><span class="help">每个服务随机分配 1 个 IP；可多准备 IP 给不同服务，客户购买后可见。已分配的 IP 不会被删除。</span></div>
             <div class="field"><label>节点位置</label><input name="location" value="${esc(product?.location || '')}" placeholder="香港 · 荃湾"></div>
             <div class="field"><label>服务器登录用户名</label><input name="login_username" value="${esc(product?.login_username || 'root')}" placeholder="root"></div>
             <div class="field"><label>服务器登录密码</label><input name="login_password" value="${esc(product?.login_password || '')}" placeholder="客户购买后可见"></div>
