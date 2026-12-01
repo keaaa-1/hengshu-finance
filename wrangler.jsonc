@@ -34,6 +34,7 @@
     }
   ],
   "vars": {
-    "APP_ENV": "production"
+    "APP_ENV": "production",
+    "WEBSSH_URL": "https://ssh.hengshu.ccwu.cc/"
   }
 }

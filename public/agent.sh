@@ -54,10 +54,21 @@ while true; do
         curl -fsS -X POST "$API/tasks/$TASK_ID/result" \
           -H "x-agent-token: $TOKEN" -H "content-type: application/json" \
           -d '{"status":"success","output":"reboot scheduled"}' >/dev/null 2>&1 || true
-        if command -v sudo >/dev/null 2>&1; then
-          sudo reboot || true
+        if command -v sudo >/dev/null 2>&1; then sudo reboot || true; else reboot || true; fi
+      elif [ "$TASK_TYPE" = "shutdown" ]; then
+        curl -fsS -X POST "$API/tasks/$TASK_ID/result" \
+          -H "x-agent-token: $TOKEN" -H "content-type: application/json" \
+          -d '{"status":"success","output":"shutdown scheduled"}' >/dev/null 2>&1 || true
+        if command -v sudo >/dev/null 2>&1; then sudo shutdown -h now || true; else shutdown -h now || true; fi
+      elif [ "$TASK_TYPE" = "reinstall" ]; then
+        if [ -x /opt/hengshu/reinstall.sh ]; then
+          OUTPUT_FILE="$(mktemp)"
+          if /opt/hengshu/reinstall.sh "$TASK_CMD" >"$OUTPUT_FILE" 2>&1; then RESULT="success"; else RESULT="failed"; fi
+          OUTPUT="$(tail -c 4000 "$OUTPUT_FILE")"; rm -f "$OUTPUT_FILE"
+          PAYLOAD="$(jq -n --arg status "$RESULT" --arg output "$OUTPUT" '{status:$status,output:$output}')"
+          curl -fsS -X POST "$API/tasks/$TASK_ID/result" -H "x-agent-token: $TOKEN" -H "content-type: application/json" -d "$PAYLOAD" >/dev/null 2>&1 || true
         else
-          reboot || true
+          curl -fsS -X POST "$API/tasks/$TASK_ID/result" -H "x-agent-token: $TOKEN" -H "content-type: application/json" -d '{"status":"failed","error":"未安装 /opt/hengshu/reinstall.sh"}' >/dev/null 2>&1 || true
         fi
       else
         OUTPUT_FILE="$(mktemp)"

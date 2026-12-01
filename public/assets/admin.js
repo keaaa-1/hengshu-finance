@@ -28,11 +28,12 @@ const PAGE_META = {
   '/admin/coupons': ['优惠码', '优惠码', '固定金额或折扣码，限制使用范围与次数'],
   '/admin/campaigns': ['活动政策', '活动政策', '自动匹配的促销活动，可与优惠码叠加'],
   '/admin/templates': ['模板', '模板中心', '站点主题、通知模板与机器预设'],
-  '/admin/notifications': ['通知设置', '通知设置', 'SMTP、邮件平台 API、短信平台与发送记录'],
+  '/admin/notifications': ['通知设置', '通知设置', '邮件平台 API、短信平台与发送记录'],
   '/admin/suppliers': ['上下游', '上下游配置', '支持魔方财务与自定义 HTTP 接口'],
   '/admin/settings': ['系统设置', '系统设置', '站点身份、交易与支付配置'],
   '/admin/logs': ['审计日志', '审计日志', '后台操作与接口调用记录'],
   '/admin/payments': ['支付接口', '支付接口', '易支付、官方接口与 MPay 配置'],
+  '/admin/support': ['客服支持', '客服支持', '人工客服、AI 接口、邮箱与电话'],
   '/admin/tasks': ['异步任务', '异步任务', '服务重启、命令执行与 agent 回报'],
 };
 
@@ -65,6 +66,7 @@ const NAV = [
     items: [
       { path: '/admin/notifications', label: '通知设置', icon: 'bell' },
       { path: '/admin/suppliers', label: '上下游配置', icon: 'plug' },
+      { path: '/admin/support', label: '客服支持', icon: 'sms' },
       { path: '/admin/tasks', label: '异步任务', icon: 'activity' },
       { path: '/admin/settings', label: '系统设置', icon: 'settings' },
       { path: '/admin/logs', label: '审计日志', icon: 'clock' },
@@ -171,6 +173,7 @@ export async function renderAdminRoute(root, path) {
     else if (path === '/admin/suppliers') await suppliersPage();
     else if (path === '/admin/settings') await settingsPage();
     else if (path === '/admin/payments') await paymentsPage();
+    else if (path === '/admin/support') await supportAdminPage();
     else if (path === '/admin/tasks') await tasksAdminPage();
     else if (path === '/admin/logs') await logsPage();
     else {
@@ -450,7 +453,7 @@ async function dashboardPage() {
       <section class="panel">
         <div class="panel-head"><h2>运营提醒</h2><span>ATTENTION</span></div>
         <div class="panel-body">
-          <div class="notice-box">${icon('warning', 14)}<div>${c.failed_notifications ? `${c.failed_notifications} 条通知发送失败，请检查 SMTP / API Key 与短信网关配置。` : '邮件与短信通道配置正常，未发现发送失败记录。'}</div></div>
+          <div class="notice-box">${icon('warning', 14)}<div>${c.failed_notifications ? `${c.failed_notifications} 条通知发送失败，请检查邮件 API Key 与短信网关配置。` : '邮件与短信通道配置正常，未发现发送失败记录。'}</div></div>
           <div class="notice-box info">${icon('activity', 14)}<div>${c.suppliers} 个供应商处于启用状态；上游商品同步情况可在上下游页面查看。</div></div>
           <div class="detail-kv"><span>当前套餐</span><strong>Cloudflare Workers + D1</strong></div>
           <div class="detail-kv"><span>区域</span><strong>Global Edge</strong></div>
@@ -550,8 +553,11 @@ async function productsPage() {
         <div class="form-section">
           <div class="form-section-title">网络与规格 / SPECS</div>
           <div class="form-grid">
-            <div class="field full"><label>IP 地址池（每行一个）</label><textarea name="ip_addresses" placeholder="203.0.113.21&#10;203.0.113.22&#10;203.0.113.23">${esc((product?.ip_addresses || (product?.ip_address ? [product.ip_address] : [])).join('\n'))}</textarea><span class="help">库存 12 台可填写 12 个 IP；支付时按购买数量分配，客户不可见。已分配的 IP 不会被删除。</span></div>
+            <div class="field full"><label>IP 地址池（每行一个）</label><textarea name="ip_addresses" placeholder="203.0.113.21&#10;203.0.113.22&#10;203.0.113.23">${esc((product?.ip_addresses || (product?.ip_address ? [product.ip_address] : [])).join('\n'))}</textarea><span class="help">库存 12 台可填写 12 个 IP；支付时按购买数量分配，客户购买后可见。已分配的 IP 不会被删除。</span></div>
             <div class="field"><label>节点位置</label><input name="location" value="${esc(product?.location || '')}" placeholder="香港 · 荃湾"></div>
+            <div class="field"><label>服务器登录用户名</label><input name="login_username" value="${esc(product?.login_username || 'root')}" placeholder="root"></div>
+            <div class="field"><label>服务器登录密码</label><input name="login_password" value="${esc(product?.login_password || '')}" placeholder="客户购买后可见"></div>
+            <div class="field"><label>默认系统</label><input name="os_name" value="${esc(product?.os_name || 'Debian 12')}" placeholder="Debian 12"></div>
             <div class="field"><label>CPU</label><input name="spec_cpu" value="${esc(specs.cpu || '')}" placeholder="2 vCPU"></div>
             <div class="field"><label>内存</label><input name="spec_memory" value="${esc(specs.memory || '')}" placeholder="4 GB"></div>
             <div class="field"><label>硬盘</label><input name="spec_disk" value="${esc(specs.disk || '')}" placeholder="80 GB NVMe"></div>
@@ -567,7 +573,7 @@ async function productsPage() {
         <div class="form-section">
           <div class="form-section-title">可修改配置 / CONFIGURABLE</div>
           <label class="inline-check" style="margin-bottom:10px"><input type="checkbox" name="allow_config" ${product?.allow_config ?? preset.allow_config ? 'checked' : ''}> 允许购买时修改配置并加价</label>
-          <label class="inline-check" style="margin-bottom:8px"><input type="checkbox" name="allow_reboot" ${product?.allow_reboot ?? preset.allow_reboot ? 'checked' : ''}> 允许客户重启服务</label>
+          <label class="inline-check" style="margin-bottom:8px"><input type="checkbox" name="allow_reboot" ${product?.allow_reboot ?? preset.allow_reboot ? 'checked' : ''}> 允许客户重启 / 关机 / 重装</label>
           <label class="inline-check" style="margin-bottom:10px"><input type="checkbox" name="allow_command" ${product?.allow_command ?? preset.allow_command ? 'checked' : ''}> 允许客户执行命令（异步任务）</label>
           <div class="repeater" id="config-repeater">${productConfigRows(config)}</div>
           <button type="button" class="repeater-add" id="add-config-row">+ 添加可修改项（如带宽 / 读写速度）</button>
@@ -656,6 +662,9 @@ async function productsPage() {
             description: formValue(form, 'description'),
             ip_addresses: formValue(form, 'ip_addresses').split(/\r?\n/).map((item) => item.trim()).filter(Boolean),
             location: formValue(form, 'location'),
+            login_username: formValue(form, 'login_username'),
+            login_password: formValue(form, 'login_password'),
+            os_name: formValue(form, 'os_name'),
             specs,
             allow_config: checked(form, 'allow_config'),
             allow_reboot: checked(form, 'allow_reboot'),
@@ -1438,7 +1447,6 @@ async function notificationsPage() {
     ['resend', 'Resend API'],
     ['sendgrid', 'SendGrid API'],
     ['mailgun', 'Mailgun API'],
-    ['smtp', 'SMTP HTTP 网关'],
   ];
   const logRows = logs.map((log) => `<tr>
     <td>${statusPill(log.status)}</td>
@@ -1450,7 +1458,7 @@ async function notificationsPage() {
   </tr>`).join('');
   setContent(`
     ${pageHead('通知设置', '订单支付、到期提醒与注册欢迎均通过这里的邮件 / 短信通道发送。', `<a href="/admin/templates?type=email" class="btn btn-outline">编辑通知模板</a>`, 'SYSTEM / NOTIFICATIONS')}
-    <div class="notice-box info">${icon('warning', 14)}<div>Cloudflare Workers 无法直接建立 SMTP TCP 连接。可选用 Resend / SendGrid / Mailgun 的 HTTP API，或填写 SMTP HTTP 网关地址。SMTP 字段保存在 D1，后台接口不回显密钥；正式环境建议使用平台 API 或 Cloudflare Secrets。</div></div>
+    <div class="notice-box info">${icon('mail', 14)}<div>邮件通过 Resend / SendGrid / Mailgun 的 HTTP API 发送；短信通过通用 HTTP 接口发送。密钥只保存在 D1，后台不回显。</div></div>
     <form id="notify-settings-form">
       <div class="settings-grid">
         <section class="settings-card">
@@ -1475,19 +1483,6 @@ async function notificationsPage() {
               <div class="field"><label>短信签名</label><input name="sms_sign" value="${esc(config.sms_sign)}" placeholder="衡枢IDC"></div>
             </div>
             <div class="notice-box" style="margin:12px 0 0">${icon('activity', 13)}<div>接口以 POST JSON 调用，字段：phone / mobile / content / sign。请求头 Authorization: Bearer API Key。</div></div>
-          </div>
-        </section>
-        <section class="settings-card full">
-          <div class="panel-head"><h2>SMTP / HTTP 网关</h2><span>SMTP BRIDGE</span></div>
-          <div class="panel-body">
-            <div class="field-grid">
-              <div class="field"><label>SMTP Host</label><input name="smtp_host" value="${esc(config.smtp_host)}" placeholder="smtp.example.com"></div>
-              <div class="field"><label>端口</label><input name="smtp_port" value="${config.smtp_port}" placeholder="465"></div>
-              <div class="field"><label>SMTP 用户</label><input name="smtp_user" value="${esc(config.smtp_user)}" placeholder="no-reply@example.com"></div>
-              <div class="field"><label>SMTP 密码 ${config.smtp_password_set ? '（已保存）' : ''}</label><input name="smtp_password" type="password" placeholder="${config.smtp_password_set ? '已保存，留空不修改' : '密码 / 授权码'}"></div>
-              <div class="field full"><label>SMTP HTTP 网关地址</label><input name="smtp_bridge_url" value="${esc(config.smtp_bridge_url)}" placeholder="https://mail-bridge.example.com/send"><span class="help">Workers 会把 host / port / user / password / from / to / subject / html 以 JSON POST 发给该网关。</span></div>
-              <label class="inline-check"><input type="checkbox" name="smtp_secure" ${config.smtp_secure ? 'checked' : ''}> 使用 SSL / TLS</label>
-            </div>
           </div>
         </section>
       </div>
@@ -1536,12 +1531,6 @@ async function notificationsPage() {
       sms_api_url: formValue(form, 'sms_api_url'),
       sms_api_key: formValue(form, 'sms_api_key'),
       sms_sign: formValue(form, 'sms_sign'),
-      smtp_host: formValue(form, 'smtp_host'),
-      smtp_port: formValue(form, 'smtp_port'),
-      smtp_user: formValue(form, 'smtp_user'),
-      smtp_password: formValue(form, 'smtp_password'),
-      smtp_bridge_url: formValue(form, 'smtp_bridge_url'),
-      smtp_secure: checked(form, 'smtp_secure'),
     };
     try {
       await api('/api/admin/settings', { method: 'PUT', body: payload });
@@ -1844,6 +1833,117 @@ async function paymentsPage() {
 }
 
 /* ============================================================
+   Customer support
+   ============================================================ */
+async function supportAdminPage() {
+  const [settingsData, conversationsData] = await Promise.all([
+    api('/api/admin/support/settings'),
+    api('/api/admin/support/conversations'),
+  ]);
+  const st = settingsData.settings || {};
+  const conversations = conversationsData.conversations || [];
+  const rows = conversations.map((c) => `
+    <tr>
+      <td><span class="strong">${esc(c.name || c.email || c.visitor_id || '访客')}</span><div class="mono" style="color:var(--muted);font-size:10px">${esc(c.email || c.visitor_id || '')}</div></td>
+      <td style="max-width:340px;white-space:normal">${esc(c.last_message || '—')}</td>
+      <td>${c.visitor_count || 0}</td>
+      <td>${c.status === 'open' ? '<span class="status-pill success">进行中</span>' : '<span class="status-pill">已关闭</span>'}</td>
+      <td class="num">${formatDate(c.last_message_at)}</td>
+      <td><div class="actions"><button data-support-open="${c.id}">进入会话</button><button data-support-close="${c.id}">关闭</button></div></td>
+    </tr>
+  `).join('');
+  setContent(`
+    ${pageHead('客服支持', '前台客服窗口使用这里配置的欢迎语、人工回复、AI 接口、邮箱与电话。', `<button class="btn btn-outline" data-support-refresh>${icon('refresh', 13)} 刷新会话</button>`, 'SUPPORT / CHAT')}
+    <div class="settings-grid">
+      <section class="settings-card">
+        <div class="panel-head"><h2>客服开关</h2><span>WIDGET</span></div>
+        <form id="support-settings-form" class="form-grid">
+          <label class="inline-check full"><input type="checkbox" name="enabled" ${st.enabled ? 'checked' : ''}> 启用前台客服窗口</label>
+          <div class="field"><label>回复方式</label><select name="mode">${option('manual', '人工回复', st.mode)}${option('ai', 'AI 自动回复', st.mode)}</select></div>
+          <div class="field"><label>客服邮箱</label><input name="email" value="${esc(st.email || '')}" placeholder="support@example.com"></div>
+          <div class="field"><label>客服电话</label><input name="phone" value="${esc(st.phone || '')}" placeholder="400-000-0000"></div>
+          <div class="field full"><label>欢迎语</label><input name="welcome" value="${esc(st.welcome || '你好，有什么可以帮你？')}"></div>
+          <div class="form-section-title full">AI 接口 / OPENAI COMPATIBLE</div>
+          <div class="field full"><label>API Base URL</label><input name="ai_base_url" value="${esc(st.ai_base_url || '')}" placeholder="https://api.openai.com/v1"></div>
+          <div class="field"><label>API Key</label><input name="ai_api_key" type="password" value="${esc(st.ai_api_key || '')}" placeholder="sk-..."></div>
+          <div class="field"><label>模型</label><input name="ai_model" value="${esc(st.ai_model || 'gpt-4o-mini')}" placeholder="gpt-4o-mini"></div>
+          <div class="field full"><label>系统提示词</label><textarea name="ai_system" style="min-height:90px">${esc(st.ai_system || '')}</textarea></div>
+          <div class="field full"><button class="btn btn-primary" type="submit">保存客服配置</button></div>
+        </form>
+      </section>
+      <section class="settings-card full">
+        <div class="panel-head"><h2>会话记录</h2><span>${conversations.length} 个会话</span></div>
+        <div class="data-table-wrap"><table class="data-table"><thead><tr><th>访客</th><th>最后一条</th><th>消息</th><th>状态</th><th>时间</th><th>操作</th></tr></thead><tbody>
+          ${rows || `<tr><td colspan="6">${empty('还没有客服会话', '前台客服窗口收到消息后会显示在这里。')}</td></tr>`}
+        </tbody></table></div>
+      </section>
+    </div>
+  `);
+  document.querySelector('#support-settings-form')?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const payload = {
+      enabled: checked(form, 'enabled'),
+      mode: formValue(form, 'mode'),
+      email: formValue(form, 'email'),
+      phone: formValue(form, 'phone'),
+      welcome: formValue(form, 'welcome'),
+      ai_base_url: formValue(form, 'ai_base_url'),
+      ai_api_key: formValue(form, 'ai_api_key'),
+      ai_model: formValue(form, 'ai_model'),
+      ai_system: formValue(form, 'ai_system'),
+    };
+    try {
+      await api('/api/admin/support/settings', { method: 'PUT', body: payload });
+      toast('客服配置已保存', 'success');
+      await supportAdminPage();
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  });
+  document.querySelector('[data-support-refresh]')?.addEventListener('click', () => supportAdminPage());
+  document.querySelectorAll('[data-support-open]').forEach((button) => button.addEventListener('click', () => openSupportConversation(Number(button.dataset.supportOpen))));
+  document.querySelectorAll('[data-support-close]').forEach((button) => button.addEventListener('click', async () => {
+    try {
+      await api(`/api/admin/support/conversations/${button.dataset.supportClose}/status`, { method: 'PUT', body: { status: 'closed' } });
+      toast('会话已关闭', 'success');
+      await supportAdminPage();
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  }));
+}
+
+async function openSupportConversation(id) {
+  const data = await api(`/api/admin/support/conversations/${id}`);
+  const conversation = data.conversation;
+  const messages = data.messages || [];
+  const bubble = (m) => `<div class="support-bubble ${m.sender === 'admin' ? 'admin' : m.sender === 'ai' ? 'ai' : m.sender === 'system' ? 'system' : 'visitor'}"><div>${esc(m.content)}</div><span>${esc(m.sender === 'admin' ? '客服' : m.sender === 'ai' ? 'AI' : m.sender === 'system' ? '系统' : conversation.name || '访客')} · ${formatDate(m.created_at)}</span></div>`;
+  openDrawer({
+    title: `客服会话 #${conversation.id}`,
+    subtitle: conversation.email || conversation.visitor_id || '',
+    width: 640,
+    body: `<div class="support-thread">${messages.map(bubble).join('') || '<div class="empty-inline">没有消息</div>'}</div>
+      <form id="support-reply-form" class="support-reply"><textarea name="content" placeholder="输入人工回复…" required></textarea><button class="btn btn-primary" type="submit">发送</button></form>`,
+    footer: '<span class="left">回复会立即出现在前台客服窗口</span><button class="btn btn-outline" data-drawer-close>关闭</button>',
+    onMount: (root) => {
+      const thread = root.querySelector('.support-thread');
+      thread.scrollTop = thread.scrollHeight;
+      root.querySelector('#support-reply-form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        try {
+          await api(`/api/admin/support/conversations/${conversation.id}/messages`, { method: 'POST', body: { content: formValue(form, 'content') } });
+          await openSupportConversation(conversation.id);
+        } catch (error) {
+          toast(error.message, 'error');
+        }
+      });
+    },
+  });
+}
+
+/* ============================================================
    Settings
    ============================================================ */
 async function settingsPage() {
@@ -2004,7 +2104,7 @@ async function tasksAdminPage() {
   const statusLabel = { queued: '排队中', running: '执行中', success: '已完成', failed: '失败', cancelled: '已取消' };
   const statusClass = (status) => status === 'success' ? 'success' : ['queued', 'running'].includes(status) ? 'warning' : 'danger';
   setContent(`
-    ${pageHead('异步任务', '客户重启与命令任务由服务器 agent 拉取执行；Cloudflare Cron 每 5 分钟清理超时任务并标记到期服务。', `<a href="/admin/tasks" class="btn btn-outline">${icon('refresh', 13)} 刷新</a><a href="/admin/products" class="btn btn-outline">机器控制设置</a>`, 'SYSTEM / ASYNC TASKS')}
+    ${pageHead('异步任务', '客户重启、关机、重装与命令任务由服务器 agent 拉取执行；Cloudflare Cron 每 5 分钟清理超时任务并标记到期服务。', `<a href="/admin/tasks" class="btn btn-outline">${icon('refresh', 13)} 刷新</a><a href="/admin/products" class="btn btn-outline">机器控制设置</a>`, 'SYSTEM / ASYNC TASKS')}
     <div class="notice-box info">${icon('activity', 14)}<div>任务不是从 Worker 直接 SSH 执行。每台服务有独立 agent_token，服务器上的轻量 agent 通过 <code>/api/agent/tasks</code> 拉取任务，再回调结果。机器编辑中可分别开启重启与命令能力。</div></div>
     <section class="panel" style="margin-bottom:18px">
       <div class="panel-head"><h2>Agent 接入</h2><span>SERVICES / TOKENS</span></div>
@@ -2029,11 +2129,11 @@ async function tasksAdminPage() {
           <td><span class="status-pill ${statusClass(task.status)}">${statusLabel[task.status] || task.status}</span></td>
           <td><span class="strong">${esc(task.service_name)}</span><span class="sub">${esc(task.service_no)}</span></td>
           <td><span class="strong">${esc(task.customer_name)}</span><span class="sub">${esc(task.customer_email)}</span></td>
-          <td style="white-space:normal;max-width:280px"><span class="tag">${task.type === 'reboot' ? '重启' : '命令'}</span><span class="sub">${esc(task.command || '—')}</span></td>
+          <td style="white-space:normal;max-width:280px"><span class="tag">${task.type === 'reboot' ? '重启' : task.type === 'shutdown' ? '关机' : task.type === 'reinstall' ? '重装' : '命令'}</span><span class="sub">${esc(task.command || '—')}</span></td>
           <td style="white-space:normal;max-width:320px">${task.error ? `<span class="status-pill danger">${esc(task.error).slice(0, 80)}</span>` : task.output ? `<code style="font-size:9px;white-space:pre-wrap">${esc(task.output).slice(0, 180)}</code>` : '<span class="muted">等待 agent 回报</span>'}</td>
           <td class="num">${formatDate(task.created_at)}</td>
           <td class="num">${formatDate(task.finished_at)}</td>
-        </tr>`).join('') || `<tr><td colspan="7">${empty('还没有异步任务', '客户在用户中心发起重启或命令后会出现在这里。')}</td></tr>`}
+        </tr>`).join('') || `<tr><td colspan="7">${empty('还没有异步任务', '客户在服务详情发起重启、关机、重装或命令后会出现在这里。')}</td></tr>`}
       </tbody></table></div>
       <div class="panel-foot"><span>${tasks.length} 条任务</span><span>ASYNC / AGENT QUEUE</span></div>
     </div>

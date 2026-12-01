@@ -71,32 +71,6 @@ async function sendEmail(settings, { to, subject, html }) {
     });
     return { status: 'sent', provider };
   }
-  if (provider === 'smtp' || provider === 'smtp_bridge') {
-    const bridge = settings.smtp_bridge_url;
-    if (!bridge) {
-      return {
-        status: 'failed',
-        error: 'Cloudflare Workers 不支持直连 SMTP，请填写 SMTP HTTP 网关地址或改用 Resend / SendGrid / Mailgun',
-        provider,
-      };
-    }
-    await providerFetch(bridge, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        host: settings.smtp_host,
-        port: int(settings.smtp_port, 465),
-        secure: settings.smtp_secure === '1',
-        user: settings.smtp_user,
-        password: settings.smtp_password,
-        from,
-        to,
-        subject,
-        html,
-      }),
-    });
-    return { status: 'sent', provider };
-  }
   return { status: 'failed', error: `不支持的邮件服务商：${provider}`, provider };
 }
 
@@ -207,7 +181,7 @@ export async function testNotification(db, { channel, recipient, subject, body }
     body:
       body ||
       (channel === 'email'
-        ? '<p>这是一封来自衡枢财务系统的测试邮件。SMTP / 邮件平台配置可正常调用。</p>'
+        ? '<p>这是一封来自衡枢财务系统的测试邮件。邮件平台配置可正常调用。</p>'
         : '这是一条来自衡枢财务系统的测试短信。'),
     templateCode: 'test',
   });
@@ -222,12 +196,6 @@ export function getNotificationConfigForAdmin(settings) {
     email_from: settings.email_from || '',
     email_api_domain: settings.email_api_domain || '',
     ...secret('email_api_key'),
-    smtp_host: settings.smtp_host || '',
-    smtp_port: int(settings.smtp_port, 465),
-    smtp_secure: settings.smtp_secure === '1',
-    smtp_user: settings.smtp_user || '',
-    ...secret('smtp_password'),
-    smtp_bridge_url: settings.smtp_bridge_url || '',
     sms_enabled: settings.sms_enabled === '1',
     sms_provider: settings.sms_provider || 'http',
     sms_api_url: settings.sms_api_url || '',

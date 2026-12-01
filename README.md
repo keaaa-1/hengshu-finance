@@ -18,6 +18,10 @@ GitHub：**<https://github.com/keaaa-1/hengshu-finance>**
 
 ![运营后台](screenshots/admin-dashboard.png)
 
+![客户服务详情](screenshots/service-detail.png)
+
+![客服会话](screenshots/support-chat.png)
+
 ---
 
 ## 1. 功能清单
@@ -33,8 +37,10 @@ GitHub：**<https://github.com/keaaa-1/hengshu-finance>**
 - 周期售价：每台机器可配置按天、按月、按年周期，周期价格独立。
 - 订单结算：购买时长、数量、优惠码、活动自动匹配、服务端重新计算金额。
 - 演示支付：支付后创建服务、发票、到期时间，扣减库存，更新订单状态。
-- 服务控制：客户可在用户中心查看 IP、发起重启、执行命令与查看任务记录。
-- 用户中心：我的服务、订单、账单 / 发票下载、自动续费开关、账户资料、密码修改。
+- 服务详情：客户点击「我的服务」进入详情页，可查看订单号、IP、CPU、内存、硬盘、带宽、系统、登录用户名与密码。
+- 服务控制：重启、关机、重装系统、运行命令与 WebSSH；内网 IP 会明确提示无法远程操作。
+- 客服：站内浮窗支持人工回复、AI API、邮箱与电话。
+- 用户中心：我的服务、服务详情、订单、账单 / 发票下载、自动续费开关、账户资料、密码修改。
 - 站点模板：多套站点主题，可在后台启用并立即影响商城首屏。
 
 ### 后台
@@ -49,7 +55,9 @@ GitHub：**<https://github.com/keaaa-1/hengshu-finance>**
 - 优惠码：百分比 / 固定金额、最低消费、使用次数、每用户次数、分组 / 商品范围、有效期。
 - 活动政策：自动匹配满足门槛的最优活动，支持前台横幅文案。
 - 模板中心：站点模板、邮件模板、短信模板、机器预设。
-- 通知设置：Resend / SendGrid / Mailgun API、SMTP HTTP 网关、短信 HTTP 接口、发送测试、发送记录。
+- 通知设置：Resend / SendGrid / Mailgun API、短信 HTTP 接口、发送测试、发送记录。
+- 客服支持：前台浮窗、人工会话、AI 接口（OpenAI 兼容）、邮箱与电话。
+- 支付接口：后台配置易支付 / 官方接口 / MPay，支持异步回调自动交付。
 - 上下游配置：上游供应商 / 下游代理，支持“魔方财务”类型与自定义 HTTP 接口，支持连通测试、商品同步、订单推送。
 - 异步任务：客户重启 / 命令任务进入队列，服务器 agent 轮询执行并回报；后台可查看 token、接入命令与结果。
 - Cloudflare Cron：每 5 分钟清理超时任务、标记到期服务与过期会话。
@@ -186,7 +194,7 @@ git commit -m "update official site"
 git push
 ```
 
-不要把 `.dev.vars`、Cloudflare token、SMTP 密码或 D1 导出文件提交到仓库。
+不要把 `.dev.vars`、Cloudflare token、支付密钥或 D1 导出文件提交到仓库。
 
 ---
 
@@ -248,7 +256,6 @@ curl -fsSL https://hengshu.ccwu.cc/agent.sh | sudo sh -s -- \
 - **Resend**：`https://api.resend.com/emails`
 - **SendGrid**：`https://api.sendgrid.com/v3/mail/send`
 - **Mailgun**：`https://api.mailgun.net/v3/{domain}/messages`
-- **SMTP HTTP 网关**：Workers 不能直接建立 SMTP TCP 连接，需提供一个 HTTP 网关，把 `host / port / secure / user / password / from / to / subject / html` 以 JSON POST 到网关。
 - **短信 HTTP 接口**：Workers 以 Bearer API Key POST `phone / mobile / content / sign`。
 
 密钥保存在 D1 的 `settings` 表中，后台读取时只返回“已保存”标记，不回显明文。正式环境建议移到 Cloudflare Secrets，并在 `src/notifications.js` 中改为读取 `env`。
@@ -312,6 +319,42 @@ https://你的域名/api/payments/notify/接口标识
 - **邮件 / 短信模板**：支持变量 `{{name}}`、`{{order_no}}`、`{{product_name}}`、`{{total}}`、`{{cycle}}`、`{{expires_at}}`。
 - **机器预设**：用于新增机器时快速填充规格、配置项和周期。
 
+### 4.8 服务详情与 WebSSH
+
+客户在「我的服务」点击服务卡片进入详情页，可看到：
+
+- 订单号、IP、CPU、内存、硬盘、带宽、系统、SSH 端口
+- 登录用户名 / 登录密码
+- 重启、关机、重装系统、运行命令
+- WebSSH 浏览器终端
+
+后台新增机器时可以填写登录用户名、登录密码和默认系统，支付创建服务时会复制到服务记录。客户只看到自己的凭据。
+
+WebSSH 使用独立部署的 [cmliu/CF-Workers-WebSSH](https://github.com/cmliu/CF-Workers-WebSSH)：
+
+```text
+https://ssh.hengshu.ccwu.cc
+```
+
+主 Worker 通过 `WEBSSH_KEY` 生成带访问密钥的终端链接，服务详情页只对公网 IP 显示 WebSSH。内网 IP 会提示：
+
+```text
+若 IP 是内网 IP，无法进行操作，请自行通过 SSH 连接
+```
+
+### 4.9 客服支持
+
+后台「客服支持」可以配置：
+
+- 启用 / 关闭前台客服浮窗
+- 人工回复
+- AI 自动回复：OpenAI 兼容的 Base URL、API Key、模型、系统提示词
+- 客服邮箱与电话
+
+会话与消息保存在 `support_conversations` / `support_messages`，后台可以进入会话人工回复或关闭会话。
+
+![后台客服支持](screenshots/admin-support.png)
+
 ---
 
 ## 5. 项目结构
@@ -323,6 +366,8 @@ https://你的域名/api/payments/notify/接口标识
 │  ├─ 0002_seed.sql          # 演示数据
 │  ├─ 0003_ip_pool.sql       # 多 IP 池
 │  ├─ 0004_service_controls.sql # 服务控制 / 异步任务
+│  ├─ 0007_service_credentials.sql # 登录凭据 / 关机 / 重装
+│  ├─ 0008_support_chat.sql    # 内置客服
 │  ├─ 0005_control_seed.sql  # 控制权限补充
 │  └─ 0006_payment_channels.sql # 支付接口
 ├─ public/
@@ -343,6 +388,7 @@ https://你的域名/api/payments/notify/接口标识
 │  ├─ notifications.js       # 邮件 / 短信发送与记录
 │  ├─ connectors.js          # 魔方财务 / 自定义 HTTP 适配
 │  ├─ payments.js            # 支付接口、签名与回调交付
+│  ├─ support.js             # 客服会话 / AI 回复
 │  ├─ md5.js                 # 支付 MD5 签名
 │  └─ api/
 │     ├─ public.js           # 前台 + 用户 API
@@ -368,13 +414,16 @@ https://你的域名/api/payments/notify/接口标识
 | `product_ips` | 多 IP 池、分配状态、绑定订单与服务 |
 | `orders` | 订单金额、配置快照、状态、支付时间 |
 | `invoices` | 账单 / 发票 |
-| `services` | 已交付服务、IP、到期时间、自动续费、agent_token |
-| `service_tasks` | 客户重启 / 命令任务与 agent 回报 |
+| `services` | 已交付服务、IP、登录凭据、到期时间、自动续费、agent_token |
+| `service_tasks` | 重启 / 关机 / 重装 / 命令任务与 agent 回报 |
 | `coupons` | 优惠码、范围、门槛、有效期 |
 | `campaigns` | 自动活动与前台横幅 |
 | `templates` | 站点 / 邮件 / 短信 / 机器预设 |
 | `settings` | 站点、通知、上下游等键值配置 |
 | `payment_channels` | 易支付 / 官方接口 / MPay 配置与启用状态 |
+| `support_conversations` | 客服会话 |
+| `support_messages` | 客服消息 |
+| `support_settings` | 客服开关 / AI / 邮箱 / 电话 |
 | `suppliers` | 上游 / 下游供应商与 API 配置 |
 | `upstream_products` | 同步到的上游商品缓存 |
 | `notifications` | 邮件 / 短信发送记录 |

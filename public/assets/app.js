@@ -122,8 +122,75 @@ function bindShell() {
 
 function renderShell(content) {
   document.body.className = 'site-body';
-  app.innerHTML = `<div class="demo-strip"><div class="container"><span>衡枢财务系统 · IDC 在线演示</span><a href="/">← 返回官网</a></div></div>${headerHTML()}<main>${content}</main>${footerHTML()}`;
+  app.innerHTML = `<div class="demo-strip"><div class="container"><span>衡枢财务系统 · IDC 在线演示</span><a href="/">← 返回官网</a></div></div>${headerHTML()}<main>${content}</main>${footerHTML()}<div class="support-widget" id="support-widget" hidden><button class="support-fab" id="support-toggle" type="button"><span>在线客服</span><b>1</b></button><aside class="support-panel" id="support-panel"><header><div><strong>衡枢客服</strong><small id="support-mode">人工客服</small></div><button type="button" id="support-close">${icon('close', 16)}</button></header><div class="support-log" id="support-log"></div><form id="support-form"><input name="content" placeholder="输入消息…" autocomplete="off" required><button type="submit">${icon('arrowRight', 15)}</button></form><div class="support-contact" id="support-contact"></div></aside></div>`;
   bindShell();
+  mountSupportWidget();
+}
+
+let supportPoll = null;
+
+async function mountSupportWidget() {
+  const root = document.getElementById('support-widget');
+  if (!root) return;
+  if (supportPoll) { clearInterval(supportPoll); supportPoll = null; }
+  let config;
+  try { config = (await api('/api/support/config')).config; } catch { return; }
+  if (!config?.enabled) return;
+  root.hidden = false;
+  const log = root.querySelector('#support-log');
+  const form = root.querySelector('#support-form');
+  const toggle = root.querySelector('#support-toggle');
+  const mode = root.querySelector('#support-mode');
+  const contact = root.querySelector('#support-contact');
+  mode.textContent = config.mode === 'ai' ? 'AI + 人工客服' : '人工客服';
+  const visitorKey = 'hs_support_visitor';
+  let visitor = localStorage.getItem(visitorKey);
+  if (!visitor) {
+    visitor = (crypto.randomUUID ? crypto.randomUUID() : `v_${Date.now()}_${Math.random().toString(36).slice(2)}`).replaceAll('-', '');
+    localStorage.setItem(visitorKey, visitor);
+  }
+  contact.innerHTML = [config.email ? `<a href="mailto:${esc(config.email)}">${icon('mail', 13)} ${esc(config.email)}</a>` : '', config.phone ? `<a href="tel:${esc(config.phone)}">${icon('sms', 13)} ${esc(config.phone)}</a>` : ''].join('');
+  let conversation = null;
+  const headers = { 'x-visitor-id': visitor };
+  const renderMessages = (messages) => {
+    log.innerHTML = (messages || []).map((m) => `<div class="support-msg ${m.sender}"><div>${esc(m.content)}</div><span>${m.sender === 'admin' ? '客服' : m.sender === 'ai' ? 'AI' : m.sender === 'system' ? '系统' : '我'} · ${formatDate(m.created_at)}</span></div>`).join('');
+    if (messages?.length) log.querySelector('.support-msg:last-child')?.scrollIntoView({ block: 'nearest' });
+  };
+  const openConversation = async () => {
+    if (!conversation) {
+      const created = await api('/api/support/conversations', { method: 'POST', body: { visitor_id: visitor, name: state.user?.name, email: state.user?.email } });
+      conversation = created.conversation;
+      renderMessages(created.messages);
+    } else {
+      const data = await api(`/api/support/conversations/${conversation.id}`, { headers });
+      renderMessages(data.messages);
+    }
+  };
+  const open = async () => {
+    root.classList.add('open');
+    try { await openConversation(); } catch (error) { toast(error.message, 'error'); }
+    if (!supportPoll) supportPoll = setInterval(async () => {
+      if (!root.classList.contains('open') || !conversation) return;
+      try {
+        const data = await api(`/api/support/conversations/${conversation.id}`, { headers });
+        renderMessages(data.messages);
+      } catch {}
+    }, 5000);
+  };
+  toggle.addEventListener('click', () => root.classList.contains('open') ? root.classList.remove('open') : open());
+  root.querySelector('#support-close').addEventListener('click', () => root.classList.remove('open'));
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const input = form.elements.content;
+    const content = input.value.trim();
+    if (!content) return;
+    input.value = '';
+    try {
+      if (!conversation) await openConversation();
+      const data = await api(`/api/support/conversations/${conversation.id}/messages`, { method: 'POST', body: { content }, headers });
+      renderMessages(data.messages);
+    } catch (error) { toast(error.message, 'error'); }
+  });
 }
 
 function errorPage(error) {
@@ -1071,6 +1138,10 @@ async function renderRegister() {
 /* ============================================================
    用户中心
    ============================================================ */
+function taskTypeLabel(type) {
+  return { reboot: '重启服务', shutdown: '关机', reinstall: '重装系统', command: '执行命令' }[type] || type;
+}
+
 function taskStatusText(status) {
   return { queued: '排队中', running: '执行中', success: '已完成', failed: '失败', cancelled: '已取消' }[status] || status;
 }
@@ -1132,7 +1203,7 @@ function openTaskHistory(data) {
     title: '任务记录',
     subtitle: `${data.service?.name || '服务'} · agent ${data.controls?.online ? '在线' : '未连接'}`,
     body: tasks.length ? `<div class="task-history">${tasks.map((task) => `<div class="task-history-item">
-      <div class="task-history-head"><span class="task-badge ${task.status}">${taskStatusText(task.status)}</span><strong>${task.type === 'reboot' ? '重启服务' : '执行命令'}</strong><small>${formatDate(task.created_at)}</small></div>
+      <div class="task-history-head"><span class="task-badge ${task.status}">${taskStatusText(task.status)}</span><strong>${esc(taskTypeLabel(task.type))}</strong><small>${formatDate(task.created_at)}</small></div>
       ${task.command ? `<pre>${esc(task.command)}</pre>` : ''}
       ${task.output ? `<pre class="task-output">${esc(task.output)}</pre>` : ''}
       ${task.error ? `<div class="task-error">${esc(task.error)}</div>` : ''}
@@ -1156,6 +1227,126 @@ function accountSpecs(specs = {}) {
     .map(([label, value]) => `<span>${label}<strong>${esc(value)}</strong></span>`).join('');
 }
 
+async function renderServiceDetail() {
+  await loadBootstrap();
+  if (!state.user) return navigate(`/login?next=${encodeURIComponent(window.location.pathname)}`, { replace: true });
+  const id = window.location.pathname.split('/').pop();
+  const data = await api(`/api/services/${encodeURIComponent(id)}`);
+  const service = data.service;
+  const order = data.order;
+  const privateIp = data.private_ip;
+  const locked = privateIp ? '若 IP 是内网 IP，无法进行操作，请自行通过 SSH 连接' : '';
+  const taskTypes = { reboot: '重启', shutdown: '关机', reinstall: '重装系统', command: '运行命令' };
+  const taskRows = (data.tasks || []).map((task) => `
+    <div class="task-detail-row">
+      <div><span class="task-badge ${task.status}">${taskStatusText(task.status)}</span><strong>${taskTypes[task.type] || task.type}</strong><small>${formatDate(task.created_at)}</small></div>
+      ${task.command ? `<code>${esc(task.command)}</code>` : ''}
+      ${task.output ? `<pre>${esc(task.output)}</pre>` : ''}
+      ${task.error ? `<div class="form-error">${esc(task.error)}</div>` : ''}
+    </div>
+  `).join('');
+  const ipText = service.ip_address ? service.ip_address.split(/\s*,\s*/).join(' / ') : '待分配';
+  const content = `
+    <div class="container service-detail-page">
+      <div class="breadcrumb"><a href="/account">用户中心</a><span>/</span><a href="/account?tab=services">我的服务</a><span>/</span><span>${esc(service.name)}</span></div>
+      <section class="service-detail-head">
+        <div><span class="section-kicker">SERVICE / ${esc(service.service_no)}</span><h1>${esc(service.name)}</h1><p>${esc(service.service_no)} · ${esc(service.cycle_label)} 计费 · 到期 ${service.expires_at ? formatDate(service.expires_at, { time: false }) : '长期'}</p></div>
+        <span class="status-pill ${service.status === 'active' ? 'success' : 'warning'}">${statusText(service.status)}</span>
+      </section>
+      ${privateIp ? `<div class="notice-box warning">${icon('warning', 16)}<div><strong>内网 IP 无法远程操作</strong><p>若 IP 是内网 IP，无法进行操作，请自行通过 SSH 连接。</p></div></div>` : ''}
+      <div class="service-detail-grid">
+        <div class="order-card">
+          <div class="card-heading"><h2>连接信息</h2><span>服务器凭据</span></div>
+          <div class="credential-grid">
+            <div><span>IP 地址</span><strong class="mono">${esc(ipText)}</strong></div>
+            <div><span>登录用户名</span><strong class="mono">${esc(service.login_username || 'root')}</strong></div>
+            <div><span>登录密码</span><strong class="mono">${esc(service.login_password || '未设置')}</strong></div>
+            <div><span>系统</span><strong>${esc(service.os_name || '—')}</strong></div>
+            <div><span>SSH 端口</span><strong class="mono">22</strong></div>
+            <div><span>订单号</span><strong class="mono">${esc(order?.order_no || '—')}</strong></div>
+          </div>
+          <p class="card-sub">请使用 SSH 客户端连接 <code>ssh ${esc(service.login_username || 'root')}@${esc((service.ip_address || '').split(',')[0].trim())}</code>。密码仅用于本服务，请勿泄露。</p>
+        </div>
+        <div class="order-card">
+          <div class="card-heading"><h2>服务规格</h2><span>已交付</span></div>
+          <div class="spec-list">
+            <div><span>CPU</span><strong>${esc(service.specs?.cpu || '—')}</strong></div>
+            <div><span>内存</span><strong>${esc(service.specs?.memory || '—')}</strong></div>
+            <div><span>硬盘</span><strong>${esc(service.specs?.disk || '—')}</strong></div>
+            <div><span>带宽</span><strong>${esc(service.specs?.bandwidth || '—')}</strong></div>
+            <div><span>流量</span><strong>${esc(service.specs?.traffic || '—')}</strong></div>
+            <div><span>到期时间</span><strong>${service.expires_at ? formatDate(service.expires_at, { time: false }) : '—'}</strong></div>
+          </div>
+          <div class="service-agent-state"><span class="agent-state ${data.controls.online ? 'online' : ''}"><i></i>${data.controls.online ? 'agent 在线' : 'agent 未连接'}</span><span>最近心跳 ${data.controls.last_seen_at ? formatDate(data.controls.last_seen_at) : '—'}</span></div>
+        </div>
+      </div>
+      <div class="service-detail-grid wide">
+        <div class="order-card">
+          <div class="card-heading"><h2>服务器操作</h2><span>实时下发</span></div>
+          <div class="service-action-grid">
+            <button class="action-tile" data-service-action="reboot" ${!data.controls.power || locked ? 'disabled' : ''}>${icon('refresh', 22)}<strong>重启</strong><small>重启服务器</small></button>
+            <button class="action-tile" data-service-action="shutdown" ${!data.controls.power || locked ? 'disabled' : ''}>${icon('activity', 22)}<strong>关机</strong><small>安全关机</small></button>
+            <button class="action-tile" data-service-action="reinstall" ${!data.controls.power || locked ? 'disabled' : ''}>${icon('download', 22)}<strong>重装系统</strong><small>选择系统模板</small></button>
+            <button class="action-tile" data-service-action="command" ${!data.controls.command || locked ? 'disabled' : ''}>${icon('play', 22)}<strong>运行命令</strong><small>通过 agent 执行</small></button>
+            <a class="action-tile ${locked ? 'disabled' : ''}" href="${locked || !data.webssh_url ? '#' : data.webssh_url}" target="_blank" rel="noopener" data-webssh ${locked || !data.webssh_url ? 'aria-disabled="true"' : ''}>${icon('square-terminal', 22)}<strong>WebSSH</strong><small>浏览器终端</small></a>
+          </div>
+          ${locked ? `<div class="inline-note">${icon('warning', 14)} ${locked}</div>` : ''}
+        </div>
+        <div class="order-card">
+          <div class="card-heading"><h2>操作记录</h2><span>${data.tasks?.length || 0} 条</span></div>
+          <div class="task-detail-list">${taskRows || '<div class="empty-inline">还没有操作记录</div>'}</div>
+        </div>
+      </div>
+    </div>
+  `;
+  renderShell(content);
+  document.querySelectorAll('[data-service-action]').forEach((button) => {
+    button.addEventListener('click', () => {
+      if (locked) return toast(locked, 'error');
+      const action = button.dataset.serviceAction;
+      if (action === 'command') return openTaskCommand(service);
+      if (action === 'reinstall') return openReinstall(service);
+      const labels = { reboot: '重启', shutdown: '关机' };
+      confirmTask(`${labels[action]}服务`, `确认对 ${service.name} 执行${labels[action]}？`, async () => {
+        await api(`/api/services/${service.id}/tasks`, { method: 'POST', body: { type: action } });
+        toast(`${labels[action]}任务已排队`, 'success');
+        await renderServiceDetail();
+      });
+    });
+  });
+  document.querySelector('[data-webssh]')?.addEventListener('click', (event) => {
+    if (locked) {
+      event.preventDefault();
+      toast(locked, 'error');
+    } else if (!data.webssh_url) {
+      event.preventDefault();
+      toast('WebSSH 网关未配置，请联系管理员', 'error');
+    }
+  });
+}
+
+function openReinstall(service) {
+  openModal({
+    title: '重装系统',
+    subtitle: `${service.name} · 会清空系统盘`,
+    body: `<form id="reinstall-form"><div class="field"><label>目标系统</label><select name="os">${['Debian 12','Ubuntu 22.04','Ubuntu 24.04','CentOS 7'].map((os) => `<option value="${os}" ${service.os_name === os ? 'selected' : ''}>${os}</option>`).join('')}</select><span class="help">重装会清空系统盘，请先备份数据。任务由服务器 agent 执行。</span></div></form>`,
+    footer: `<button class="btn btn-outline" data-modal-close>取消</button><button class="btn btn-primary" type="submit" form="reinstall-form">确认重装</button>`,
+    onMount: (root) => {
+      root.querySelector('#reinstall-form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        try {
+          await api(`/api/services/${service.id}/tasks`, { method: 'POST', body: { type: 'reinstall', os: formValue(event.currentTarget, 'os') } });
+          closeModal();
+          toast('重装任务已排队', 'success');
+          await renderServiceDetail();
+        } catch (error) {
+          toast(error.message, 'error');
+        }
+      });
+    },
+  });
+}
+
 async function renderAccount() {
   await loadBootstrap();
   if (!state.user) return navigate(`/login?next=${encodeURIComponent('/account')}`, { replace: true });
@@ -1168,7 +1359,7 @@ async function renderAccount() {
 
   const servicesHTML = services.length
     ? services.map((service) => `
-      <div class="service-card">
+      <article class="service-card" data-service-open="${service.id}">
         <div class="service-card-head">
           <div><h3>${esc(service.name)}</h3><p>${esc(service.service_no)} · ${esc(service.ip_address ? service.ip_address.split(/\s*,\s*/).join(' / ') : 'IP 待分配')}</p></div>
           <span class="status-pill ${service.status === 'active' ? 'success' : 'warning'}">${statusText(service.status)}</span>
@@ -1182,7 +1373,7 @@ async function renderAccount() {
           </div>
           <span class="agent-state ${service.last_seen_at ? 'online' : ''}"><i></i>${service.last_seen_at ? 'agent 在线' : 'agent 未连接'}</span>
         </div>` : ''}
-        ${service.tasks?.length ? `<div class="task-mini-list">${service.tasks.slice(0, 2).map((task) => `<div class="task-mini"><span class="task-badge ${task.status}">${taskStatusText(task.status)}</span><span>${task.type === 'reboot' ? '重启服务' : esc(task.command || '执行命令')}</span><small>${formatDate(task.created_at)}</small></div>`).join('')}</div>` : ''}
+        ${service.tasks?.length ? `<div class="task-mini-list">${service.tasks.slice(0, 2).map((task) => `<div class="task-mini"><span class="task-badge ${task.status}">${taskStatusText(task.status)}</span><span>${esc(taskTypeLabel(task.type))}</span><small>${formatDate(task.created_at)}</small></div>`).join('')}</div>` : ''}
         <div class="service-card-foot">
           <span>${service.expires_at ? `到期 ${formatDate(service.expires_at, { time: false })}` : '长期有效'} · ${esc(service.cycle_label)} 计费</span>
           <div>
@@ -1190,7 +1381,7 @@ async function renderAccount() {
             <a href="mailto:${esc(state.site.support_email)}?subject=${encodeURIComponent(`续费咨询 ${service.service_no}`)}">续费咨询</a>
           </div>
         </div>
-      </div>`).join('')
+      </article>`).join('')
     : `<div class="empty-state">${icon('server', 32)}<h3>还没有正在运行的服务</h3><p>购买机器后，服务会显示在这里。</p><a href="/machines" class="btn btn-primary">浏览机器</a></div>`;
 
   const ordersHTML = orders.length
@@ -1205,7 +1396,7 @@ async function renderAccount() {
           <td class="mono">${formatDate(order.created_at, { dateOnly: true })}</td>
           <td class="table-actions">${order.status === 'pending_payment' ? `<a href="/checkout?order=${encodeURIComponent(order.order_no)}">去支付</a>` : `<button data-order-detail="${esc(order.order_no)}">详情</button>`}</td>
         </tr>`).join('')}</tbody>
-      </table></div></div>`
+      </table></div></article>`
     : `<div class="empty-state">${icon('receipt', 32)}<h3>还没有订单</h3><p>下单后可以在这里查看支付与交付状态。</p></div>`;
 
   const invoicesHTML = invoices.length
@@ -1284,6 +1475,12 @@ async function renderAccount() {
     });
   });
 
+  document.querySelectorAll('[data-service-open]').forEach((card) => {
+    card.addEventListener('click', (event) => {
+      if (event.target.closest('button, a, input, label, select')) return;
+      navigate(`/services/${card.dataset.serviceOpen}`);
+    });
+  });
   document.querySelectorAll('[data-service-reboot]').forEach((button) => {
     button.addEventListener('click', () => {
       const service = services.find((item) => String(item.id) === button.dataset.serviceReboot);
@@ -1531,6 +1728,7 @@ async function route() {
     if (path === '/checkout') return renderCheckout();
     if (path === '/login') return renderLogin();
     if (path === '/register') return renderRegister();
+    if (path.match(/^\/services\/\d+$/)) return renderServiceDetail();
     if (path === '/account') return renderAccount();
     if (path === '/status') return renderStatus();
     if (path === '/policy') return renderPolicy();

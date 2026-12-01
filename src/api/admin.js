@@ -35,6 +35,7 @@ import {
   templateRow,
 } from '../data.js';
 import { audit, requireAdmin } from '../auth.js';
+import { handleSupportAdmin } from '../support.js';
 import { pushOrderToSupplier, syncSupplierProducts, testSupplier } from '../connectors.js';
 import {
   getNotificationConfigForAdmin,
@@ -53,14 +54,13 @@ import {
 
 const KINDS = ['cloud', 'vhost', 'dedicated'];
 const ORDER_STATUSES = ['pending_payment', 'paid', 'provisioning', 'active', 'cancelled', 'refunded'];
-const SECRET_KEYS = ['email_api_key', 'smtp_password', 'sms_api_key'];
+const SECRET_KEYS = ['email_api_key', 'sms_api_key'];
 const SETTINGS_KEYS = [
   'site_name', 'site_short_name', 'site_tagline', 'site_description', 'company_name',
   'support_phone', 'support_email', 'support_hours', 'icp', 'announcement', 'notice_tag',
   'notice_enabled', 'active_template', 'currency', 'payment_methods', 'order_expire_minutes',
   'low_stock_threshold', 'registration_enabled', 'maintenance', 'email_enabled',
   'email_provider', 'email_from_name', 'email_from', 'email_api_key', 'email_api_domain',
-  'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_user', 'smtp_password', 'smtp_bridge_url',
   'sms_enabled', 'sms_provider', 'sms_api_url', 'sms_api_key', 'sms_sign', 'notify_events',
   'seo_title', 'seo_keywords', 'footer_statement',
 ];
@@ -158,6 +158,11 @@ export async function handleAdmin(request, env, ctx, url, path) {
 
   if (sub === '/notifications' && method === 'GET') return listNotifications(db);
   if (sub === '/notifications/test' && method === 'POST') return sendTest(db, request, user);
+
+  if (sub.startsWith('/support')) {
+    const support = await handleSupportAdmin(request, db, user, path);
+    if (support) return support;
+  }
 
   if (sub === '/logs' && method === 'GET') return listLogs(db, url);
 
@@ -411,6 +416,9 @@ function validateProductInput(body) {
     ip_address: normalizeIpAddresses(body.ip_addresses ?? body.ip_address)[0] || str(body.ip_address, 80),
     ip_addresses: normalizeIpAddresses(body.ip_addresses ?? body.ip_address),
     location: str(body.location, 100),
+    login_username: str(body.login_username, 80),
+    login_password: str(body.login_password, 200),
+    os_name: str(body.os_name, 80),
     specs,
     allow_config: bool(body.allow_config),
     allow_reboot: bool(body.allow_reboot),
@@ -497,14 +505,14 @@ async function createProduct(db, request, user) {
   const result = await db
     .prepare(
       `INSERT INTO products
-        (group_id, supplier_id, name, slug, kind, summary, description, ip_address, location,
+        (group_id, supplier_id, name, slug, kind, summary, description, ip_address, location, login_username, login_password, os_name,
          specs_json, allow_config, allow_reboot, allow_command, config_json, cycles_json,
          price_cents, setup_fee_cents, stock, status, featured, sort)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(
       data.group_id, data.supplier_id, data.name, data.slug, data.kind, data.summary, data.description,
-      data.ip_address, data.location, JSON.stringify(data.specs), data.allow_config,
+      data.ip_address, data.location, data.login_username, data.login_password, data.os_name, JSON.stringify(data.specs), data.allow_config,
       data.allow_reboot, data.allow_command, JSON.stringify(data.config), JSON.stringify(data.cycles),
       data.price_cents, data.setup_fee_cents, data.stock, data.status, data.featured, data.sort,
     )
@@ -529,14 +537,14 @@ async function updateProduct(db, request, user, id) {
     .prepare(
       `UPDATE products SET
         group_id = ?, supplier_id = ?, name = ?, slug = ?, kind = ?, summary = ?, description = ?,
-        ip_address = ?, location = ?, specs_json = ?, allow_config = ?, allow_reboot = ?,
+        ip_address = ?, location = ?, login_username = ?, login_password = ?, os_name = ?, specs_json = ?, allow_config = ?, allow_reboot = ?,
         allow_command = ?, config_json = ?, cycles_json = ?, price_cents = ?, setup_fee_cents = ?,
         stock = ?, status = ?, featured = ?, sort = ?, updated_at = datetime('now')
        WHERE id = ?`,
     )
     .bind(
       data.group_id, data.supplier_id, data.name, data.slug, data.kind, data.summary, data.description,
-      data.ip_address, data.location, JSON.stringify(data.specs), data.allow_config,
+      data.ip_address, data.location, data.login_username, data.login_password, data.os_name, JSON.stringify(data.specs), data.allow_config,
       data.allow_reboot, data.allow_command, JSON.stringify(data.config), JSON.stringify(data.cycles),
       data.price_cents, data.setup_fee_cents, data.stock, data.status, data.featured, data.sort, id,
     )
@@ -997,13 +1005,13 @@ async function updateOrderStatus(db, request, user, id) {
       const svcNo = serviceNo();
       await db
         .prepare(
-          `INSERT INTO services (service_no, user_id, order_id, product_id, name, ip_address, specs_json, config_json, cycle_unit, cycle_qty, status, auto_renew, expires_at, agent_token, allow_reboot, allow_command)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, ?, ?, ?, ?)`,
+          `INSERT INTO services (service_no, user_id, order_id, product_id, name, ip_address, specs_json, config_json, cycle_unit, cycle_qty, status, auto_renew, expires_at, agent_token, allow_reboot, allow_command, login_username, login_password, os_name)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(svcNo, order.user_id, id, order.product_id, order.product_name, ipText,
           order.specs_json, order.config_json, order.cycle_unit, order.cycle_qty,
           addDuration(new Date(), order.cycle_unit, order.cycle_qty), randomId(40),
-          product.allow_reboot ? 1 : 0, product.allow_command ? 1 : 0)
+          product.allow_reboot ? 1 : 0, product.allow_command ? 1 : 0, product.login_username || 'root', product.login_password || '', product.os_name || 'Debian 12')
         .run();
       service = await db.prepare('SELECT id FROM services WHERE service_no = ?').bind(svcNo).first();
       if (service) await attachIpsToService(db, ips, service.id);

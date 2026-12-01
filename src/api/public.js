@@ -2,6 +2,7 @@ import {
   HttpError,
   addDuration,
   addMinutes,
+  bytesToBase64,
   fail,
   formatMoney,
   int,
@@ -15,6 +16,7 @@ import {
   randomId,
   readJson,
   serviceNo,
+  serviceHasPrivateIp,
   str,
 } from '../lib.js';
 import {
@@ -43,6 +45,7 @@ import {
 } from '../auth.js';
 import { notifyOrderPaid, sendTemplatedNotification, testNotification } from '../notifications.js';
 import { allocateProductIps, assignIpToService, attachIpsToService, countAvailableIps, releaseOrderIps } from '../ips.js';
+import { handleSupport } from '../support.js';
 import {
   channelByCode,
   channelById,
@@ -65,6 +68,11 @@ export async function handlePublic(request, env, ctx, url, path) {
   }
 
   if (path === '/api/home' && method === 'GET') return home(db);
+
+  if (path.startsWith('/api/support')) {
+    const support = await handleSupport(request, db, url, path);
+    if (support) return support;
+  }
 
   if (path === '/api/payments/channels' && method === 'GET') return publicPaymentChannels(db);
   const notifyMatch = path.match(/^\/api\/payments\/notify\/([^/]+)$/);
@@ -104,6 +112,9 @@ export async function handlePublic(request, env, ctx, url, path) {
   if (path === '/api/account' && method === 'GET') return account(db, request);
   if (path === '/api/account/profile' && method === 'PUT') return updateProfile(db, request);
   if (path === '/api/account/password' && method === 'PUT') return updatePassword(db, request);
+
+  const serviceDetailMatch = path.match(/^\/api\/services\/(\d+)$/);
+  if (serviceDetailMatch && method === 'GET') return serviceDetail(db, request, int(serviceDetailMatch[1]), env);
 
   const renewMatch = path.match(/^\/api\/services\/(\d+)\/auto-renew$/);
   if (renewMatch && method === 'PUT') return setAutoRenew(db, request, int(renewMatch[1]));
@@ -600,8 +611,9 @@ async function payOrder(db, request, ctx, no) {
         .prepare(
           `INSERT INTO services
             (service_no, user_id, order_id, product_id, name, ip_address, specs_json, config_json,
-             cycle_unit, cycle_qty, status, auto_renew, expires_at, agent_token, allow_reboot, allow_command)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, ?, ?, ?, ?)`,
+             cycle_unit, cycle_qty, status, auto_renew, expires_at, agent_token, allow_reboot, allow_command,
+             login_username, login_password, os_name)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           svcNo,
@@ -618,6 +630,9 @@ async function payOrder(db, request, ctx, no) {
           randomId(40),
           product.allow_reboot ? 1 : 0,
           product.allow_command ? 1 : 0,
+          product.login_username || 'root',
+          product.login_password || '',
+          product.os_name || 'Debian 12',
         )
         .run();
       service = await db.prepare('SELECT * FROM services WHERE service_no = ?').bind(svcNo).first();
@@ -769,6 +784,48 @@ async function setAutoRenew(db, request, serviceId) {
 /* ============================================================
    服务控制 / 异步任务
    ============================================================ */
+async function serviceDetail(db, request, id, env = {}) {
+  const user = await requireUser(db, request);
+  const service = await db
+    .prepare('SELECT * FROM services WHERE id = ? AND (user_id = ? OR ? = \'admin\')')
+    .bind(id, user.id, user.role)
+    .first();
+  if (!service) throw new HttpError('服务不存在', 404);
+  const order = service.order_id
+    ? await db.prepare('SELECT * FROM orders WHERE id = ?').bind(service.order_id).first()
+    : null;
+  const { results: tasks } = await db
+    .prepare(
+      `SELECT id, task_no, type, command, status, output, error, created_at, started_at, finished_at
+         FROM service_tasks WHERE service_id = ? ORDER BY id DESC LIMIT 30`,
+    )
+    .bind(id)
+    .all();
+  let websshUrl = null;
+  if (service.ip_address && !serviceHasPrivateIp(service.ip_address) && env.WEBSSH_KEY) {
+    const target = new URL(env.WEBSSH_URL || 'https://ssh.hengshu.ccwu.cc/');
+    target.searchParams.set('host', service.ip_address.split(',')[0].trim());
+    target.searchParams.set('username', service.login_username || 'root');
+    target.searchParams.set('password', bytesToBase64(new TextEncoder().encode(service.login_password || '')));
+    target.searchParams.set('key', env.WEBSSH_KEY);
+    websshUrl = target.toString();
+  }
+  return ok({
+    service: { ...publicServiceRow(service), cycle_label: cycleLabel({ unit: service.cycle_unit, qty: service.cycle_qty }) },
+    webssh_url: websshUrl,
+    order: order ? serializeOrder(order) : null,
+    tasks: tasks || [],
+    private_ip: serviceHasPrivateIp(service.ip_address),
+    controls: {
+      power: !!service.allow_reboot,
+      command: !!service.allow_command,
+      online: service.last_seen_at ? Date.now() - parseDbDate(service.last_seen_at).getTime() < 180000 : false,
+      last_seen_at: service.last_seen_at || null,
+      webssh: !!service.ip_address && !serviceHasPrivateIp(service.ip_address),
+    },
+  });
+}
+
 async function listServiceTasks(db, request, serviceId) {
   const user = await requireUser(db, request);
   const service = await db
@@ -804,11 +861,12 @@ async function createServiceTask(db, request, serviceId) {
   if (!service) throw new HttpError('服务不存在', 404);
   if (service.status !== 'active') throw new HttpError('当前服务状态不能执行操作', 409);
   const body = await readJson(request);
-  const type = body.type === 'command' ? 'command' : body.type === 'reboot' ? 'reboot' : '';
+  const type = ['reboot', 'shutdown', 'reinstall', 'command'].includes(body.type) ? body.type : '';
   if (!type) throw new HttpError('任务类型不合法', 422);
-  if (type === 'reboot' && !service.allow_reboot) throw new HttpError('该服务未开放重启操作', 403);
+  if (['reboot', 'shutdown', 'reinstall'].includes(type) && !service.allow_reboot) throw new HttpError('该服务未开放电源操作', 403);
   if (type === 'command' && !service.allow_command) throw new HttpError('该服务未开放命令执行', 403);
-  const command = type === 'command' ? str(body.command, 500) : null;
+  if (serviceHasPrivateIp(service.ip_address)) throw new HttpError('若 IP 是内网 IP，无法进行操作，请自行通过 SSH 连接', 422);
+  const command = type === 'command' ? str(body.command, 500) : type === 'reinstall' ? (str(body.os, 80) || service.os_name || 'Debian 12') : null;
   if (type === 'command' && !command) throw new HttpError('请输入要执行的命令', 422);
   const pending = await db
     .prepare("SELECT COUNT(*) AS n FROM service_tasks WHERE service_id = ? AND status IN ('queued','running')")

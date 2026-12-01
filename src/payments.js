@@ -248,8 +248,9 @@ export async function fulfillPaidOrder(db, order, { method, ctx, request = null,
         .prepare(
           `INSERT INTO services
             (service_no, user_id, order_id, product_id, name, ip_address, specs_json, config_json,
-             cycle_unit, cycle_qty, status, auto_renew, expires_at, agent_token, allow_reboot, allow_command)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, ?, ?, ?, ?)`,
+             cycle_unit, cycle_qty, status, auto_renew, expires_at, agent_token, allow_reboot, allow_command,
+             login_username, login_password, os_name)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           svcNo,
@@ -266,6 +267,9 @@ export async function fulfillPaidOrder(db, order, { method, ctx, request = null,
           randomId(40),
           product.allow_reboot ? 1 : 0,
           product.allow_command ? 1 : 0,
+          product.login_username || 'root',
+          product.login_password || '',
+          product.os_name || 'Debian 12',
         )
         .run();
       service = await db.prepare('SELECT * FROM services WHERE service_no = ?').bind(svcNo).first();

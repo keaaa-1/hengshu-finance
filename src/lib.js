@@ -192,3 +192,27 @@ export function publicMaskIp(ip) {
   if (parts.length === 4) return `${parts[0]}.${parts[1]}.${parts[2]}.*`;
   return String(ip).replace(/[a-f0-9]{2}(?=:|$)/gi, '**');
 }
+
+
+export function isPrivateIp(value) {
+  const ip = String(value || '').trim().toLowerCase();
+  if (!ip) return true;
+  if (ip.includes(':')) {
+    if (ip === '::1' || ip === '::') return true;
+    if (ip.startsWith('fc') || ip.startsWith('fd') || ip.startsWith('fe80:')) return true;
+    return false;
+  }
+  const parts = ip.split('.').map((part) => Number(part));
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return true;
+  if (parts[0] === 10 || parts[0] === 127 || parts[0] === 0) return true;
+  if (parts[0] === 169 && parts[1] === 254) return true;
+  if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
+  if (parts[0] === 192 && parts[1] === 168) return true;
+  if (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127) return true;
+  return false;
+}
+
+export function serviceHasPrivateIp(ipText) {
+  const ips = String(ipText || '').split(/\s*,\s*/).filter(Boolean);
+  return !ips.length || ips.some((ip) => isPrivateIp(ip));
+}
