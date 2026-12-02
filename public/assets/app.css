@@ -6121,3 +6121,10 @@ ol {
   .product-spec-grid { grid-template-columns: 1fr; }
   .product-spec { min-height: 0; }
 }
+
+
+.ip-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.ip-item { display: inline-flex; align-items: center; gap: 7px; padding: 5px 8px; border: 1px solid #e2e2da; border-radius: 7px; background: #fff; color: #1c1c1c; font-family: var(--mono); font-size: 11px; cursor: pointer; }
+.ip-item:hover { border-color: #1c1c1c; }
+.ip-item.active { background: #1c1c1c; color: #fff; border-color: #1c1c1c; }
+.ip-item em { padding: 1px 4px; border-radius: 3px; background: #ff3b30; color: #fff; font-family: var(--sans); font-size: 8px; font-style: normal; }

@@ -242,7 +242,7 @@ async function renderOfficialHome() {
   const features = [
     ['cloud', 'Workers 原生', '零服务器运维。代码运行在全球边缘，自动扩缩容，按请求计费，闲时成本趋近于零。'],
     ['database', 'D1 内置计费', '基于 D1 SQLite 构建。机器、IP 池、周期售价、订单与发票模型开箱即用。'],
-    ['box', '机器与 IP 池', '云服务器 / 虚拟主机 / 实体服务器三种交付形态；一台机器可维护多个 IP，每个服务随机分配 1 个。'],
+    ['box', '机器与 IP 池', '云服务器 / 虚拟主机 / 实体服务器三种交付形态；一台机器可维护多个 IP，按购买数量分配，详情页可点击切换。'],
     ['plug', '魔方财务上下游', '支持魔方财务与自定义 HTTP，连通测试、商品同步、订单推送都有记录。'],
     ['activity', '异步任务队列', '客户重启与命令任务进入队列，服务器 agent 拉取执行；Cron 清理超时任务。'],
     ['layout', '模板与主题', '站点模板、邮件模板、短信模板与机器预设都可以在后台配置。'],
@@ -1142,6 +1142,11 @@ async function renderRegister() {
 /* ============================================================
    用户中心
    ============================================================ */
+function ipSummary(value) {
+  const ips = String(value || '').split(/\s*,\s*/).filter(Boolean);
+  return !ips.length ? 'IP 待分配' : ips.length === 1 ? ips[0] : `${ips.length} 个 IP`;
+}
+
 function taskTypeLabel(type) {
   return { reboot: '重启服务', shutdown: '关机', reinstall: '重装系统', command: '执行命令' }[type] || type;
 }
@@ -1249,7 +1254,8 @@ async function renderServiceDetail() {
       ${task.error ? `<div class="form-error">${esc(task.error)}</div>` : ''}
     </div>
   `).join('');
-  const ipText = service.ip_address ? service.ip_address.split(/\s*,\s*/).join(' / ') : '待分配';
+  const ips = (data.ips && data.ips.length ? data.ips : String(service.ip_address || '').split(/\s*,\s*/).filter(Boolean).map((address) => ({ address, private: false, webssh_url: '' })));
+  const firstIp = ips[0]?.address || '待分配';
   const content = `
     <div class="container service-detail-page">
       <div class="breadcrumb"><a href="/account">用户中心</a><span>/</span><a href="/account?tab=services">我的服务</a><span>/</span><span>${esc(service.name)}</span></div>
@@ -1262,14 +1268,14 @@ async function renderServiceDetail() {
         <div class="order-card">
           <div class="card-heading"><h2>连接信息</h2><span>服务器凭据</span></div>
           <div class="credential-grid">
-            <div><span>IP 地址</span><strong class="mono">${esc(ipText)}</strong></div>
+            <div class="ip-field"><span>IP 地址</span><div class="ip-list" id="service-ip-list">${ips.map((ip, index) => `<button type="button" class="ip-item ${index === 0 ? 'active' : ''}" data-ip-index="${index}" data-webssh-url="${esc(ip.webssh_url || '')}"><span>${esc(ip.address)}</span>${ip.private ? '<em>内网</em>' : ''}</button>`).join('') || '<strong class="mono">待分配</strong>'}</div></div>
             <div><span>登录用户名</span><strong class="mono">${esc(service.login_username || 'root')}</strong></div>
             <div><span>登录密码</span><strong class="mono">${esc(service.login_password || '未设置')}</strong></div>
             <div><span>系统</span><strong>${esc(service.os_name || '—')}</strong></div>
             <div><span>SSH 端口</span><strong class="mono">22</strong></div>
             <div><span>订单号</span><strong class="mono">${esc(order?.order_no || '—')}</strong></div>
           </div>
-          <p class="card-sub">请使用 SSH 客户端连接 <code>ssh ${esc(service.login_username || 'root')}@${esc((service.ip_address || '').split(',')[0].trim())}</code>。密码仅用于本服务，请勿泄露。</p>
+          <p class="card-sub">请使用 SSH 客户端连接 <code id="service-ssh-command">ssh ${esc(service.login_username || 'root')}@${esc(firstIp)}</code>。密码仅用于本服务，请勿泄露。</p>
         </div>
         <div class="order-card">
           <div class="card-heading"><h2>服务规格</h2><span>已交付</span></div>
@@ -1292,7 +1298,7 @@ async function renderServiceDetail() {
             <button class="action-tile" data-service-action="shutdown" ${!data.controls.power || locked ? 'disabled' : ''}>${icon('activity', 22)}<strong>关机</strong><small>安全关机</small></button>
             <button class="action-tile" data-service-action="reinstall" ${!data.controls.power || locked ? 'disabled' : ''}>${icon('download', 22)}<strong>重装系统</strong><small>选择系统模板</small></button>
             <button class="action-tile" data-service-action="command" ${!data.controls.command || locked ? 'disabled' : ''}>${icon('play', 22)}<strong>运行命令</strong><small>通过 agent 执行</small></button>
-            <a class="action-tile ${locked ? 'disabled' : ''}" href="${locked || !data.webssh_url ? '#' : data.webssh_url}" target="_blank" rel="noopener" data-webssh ${locked || !data.webssh_url ? 'aria-disabled="true"' : ''}>${icon('square-terminal', 22)}<strong>WebSSH</strong><small>浏览器终端</small></a>
+            <a class="action-tile ${locked || !data.webssh_url ? 'disabled' : ''}" href="${locked || !data.webssh_url ? '#' : data.webssh_url}" target="_blank" rel="noopener" id="service-webssh" data-webssh ${locked || !data.webssh_url ? 'aria-disabled="true"' : ''}>${icon('square-terminal', 22)}<strong>WebSSH</strong><small>浏览器终端</small></a>
           </div>
           ${locked ? `<div class="inline-note">${icon('warning', 14)} ${locked}</div>` : ''}
         </div>
@@ -1316,6 +1322,20 @@ async function renderServiceDetail() {
         toast(`${labels[action]}任务已排队`, 'success');
         await renderServiceDetail();
       });
+    });
+  });
+  document.querySelectorAll('[data-ip-index]').forEach((button) => {
+    button.addEventListener('click', () => {
+      document.querySelectorAll('[data-ip-index]').forEach((item) => item.classList.remove('active'));
+      button.classList.add('active');
+      const ip = ips[Number(button.dataset.ipIndex)];
+      document.getElementById('service-ssh-command').textContent = `ssh ${service.login_username || 'root'}@${ip.address}`;
+      const webssh = document.getElementById('service-webssh');
+      if (webssh) {
+        webssh.href = ip.webssh_url || '#';
+        webssh.classList.toggle('disabled', !ip.webssh_url);
+        webssh.setAttribute('aria-disabled', ip.webssh_url ? 'false' : 'true');
+      }
     });
   });
   document.querySelector('[data-webssh]')?.addEventListener('click', (event) => {
@@ -1365,7 +1385,7 @@ async function renderAccount() {
     ? services.map((service) => `
       <article class="service-card" data-service-open="${service.id}">
         <div class="service-card-head">
-          <div><h3>${esc(service.name)}</h3><p>${esc(service.service_no)} · ${esc(service.ip_address ? service.ip_address.split(/\s*,\s*/).join(' / ') : 'IP 待分配')}</p></div>
+          <div><h3>${esc(service.name)}</h3><p>${esc(service.service_no)} · ${esc(ipSummary(service.ip_address))}</p></div>
           <span class="status-pill ${service.status === 'active' ? 'success' : 'warning'}">${statusText(service.status)}</span>
         </div>
         <div class="service-specs">${accountSpecs(service.specs)}</div>

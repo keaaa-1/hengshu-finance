@@ -7,6 +7,7 @@ import {
   formatMoney,
   int,
   invoiceNo,
+  isPrivateIp,
   json,
   jsonParse,
   nowIso,
@@ -339,7 +340,7 @@ async function createOrder(db, request, ctx) {
   const quantity = Math.min(100, Math.max(1, int(body.quantity, 1)));
   if (product.stock < quantity) throw new HttpError('库存不足，请减少数量或联系客服', 409);
   const availableIps = await countAvailableIps(db, product.id);
-  if (availableIps < 1) throw new HttpError('IP 池库存不足：当前没有可用 IP，请联系客服补充', 409);
+  if (availableIps < quantity) throw new HttpError(`IP 池库存不足：需要 ${quantity} 个，当前可用 ${availableIps} 个，请联系客服补充`, 409);
   const quote = await priceQuote(
     db,
     serialized,
@@ -579,8 +580,8 @@ async function payOrder(db, request, ctx, no) {
     : null;
   if (!product) throw new HttpError('订单关联的机器不存在', 409);
   const availableIps = await countAvailableIps(db, product.id);
-  if (availableIps < 1) {
-    throw new HttpError('IP 池库存不足：当前没有可用 IP，请联系管理员补充', 409);
+  if (availableIps < order.quantity) {
+    throw new HttpError(`IP 池库存不足：需要 ${order.quantity} 个，当前可用 ${availableIps} 个，请联系管理员补充`, 409);
   }
 
   let stockTaken = false;
@@ -603,7 +604,7 @@ async function payOrder(db, request, ctx, no) {
       balanceTaken = true;
     }
 
-    allocated = await allocateProductIps(db, product.id, 1, order.id);
+    allocated = await allocateProductIps(db, product.id, order.quantity, order.id);
     const ipText = allocated.map((ip) => ip.ip_address).join(', ');
     let service = await db.prepare('SELECT * FROM services WHERE order_id = ?').bind(order.id).first();
     if (!service) {
@@ -803,17 +804,26 @@ async function serviceDetail(db, request, id, env = {}) {
     )
     .bind(id)
     .all();
-  let websshUrl = null;
-  if (service.ip_address && !serviceHasPrivateIp(service.ip_address) && env.WEBSSH_KEY) {
-    const target = new URL(env.WEBSSH_URL || 'https://ssh.hengshu.ccwu.cc/');
-    target.searchParams.set('host', service.ip_address.split(',')[0].trim());
-    target.searchParams.set('username', service.login_username || 'root');
-    target.searchParams.set('password', bytesToBase64(new TextEncoder().encode(service.login_password || '')));
-    target.searchParams.set('key', env.WEBSSH_KEY);
-    websshUrl = target.toString();
-  }
+  const ipList = String(service.ip_address || '')
+    .split(/\s*,\s*/)
+    .filter(Boolean)
+    .map((address) => {
+      const privateIp = isPrivateIp(address);
+      let websshUrl = null;
+      if (!privateIp && env.WEBSSH_KEY) {
+        const target = new URL(env.WEBSSH_URL || 'https://ssh.hengshu.ccwu.cc/');
+        target.searchParams.set('host', address);
+        target.searchParams.set('username', service.login_username || 'root');
+        target.searchParams.set('password', bytesToBase64(new TextEncoder().encode(service.login_password || '')));
+        target.searchParams.set('key', env.WEBSSH_KEY);
+        websshUrl = target.toString();
+      }
+      return { address, private: privateIp, webssh_url: websshUrl };
+    });
+  const websshUrl = ipList.find((ip) => ip.webssh_url)?.webssh_url || null;
   return ok({
     service: { ...publicServiceRow(service), cycle_label: cycleLabel({ unit: service.cycle_unit, qty: service.cycle_qty }) },
+    ips: ipList,
     webssh_url: websshUrl,
     order: order ? serializeOrder(order) : null,
     tasks: tasks || [],
