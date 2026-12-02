@@ -626,6 +626,10 @@ async function renderProduct(slug) {
     : '';
 
   const specLabels = { cpu: 'CPU', memory: '内存', disk: '硬盘', bandwidth: '带宽', traffic: '流量', ipv4: 'IPv4', virtualization: '虚拟化', region: '地域', io: '读写速度', control_panel: '控制面板', raid: 'RAID', defense: '防护' };
+  const specOrder = ['cpu', 'memory', 'disk', 'bandwidth', 'traffic', 'ipv4', 'virtualization', 'io', 'control_panel', 'defense', 'raid', 'region'];
+  const specEntries = Object.entries(product.specs || {})
+    .filter(([, value]) => value)
+    .sort(([a], [b]) => (specOrder.indexOf(a) < 0 ? 99 : specOrder.indexOf(a)) - (specOrder.indexOf(b) < 0 ? 99 : specOrder.indexOf(b)));
   const content = `
     <div class="container">
       <div class="breadcrumb">
@@ -658,9 +662,9 @@ async function renderProduct(slug) {
         <div class="order-main">
           <div class="order-card">
             <div class="card-heading"><h2>机器配置</h2><span>${esc(product.location || '')}</span></div>
-            <ul class="spec-list">
-              ${Object.entries(product.specs || {}).filter(([, value]) => value).map(([key, value]) => `<li><span>${esc(specLabels[key] || key)}</span><strong>${esc(value)}</strong></li>`).join('')}
-            </ul>
+            <div class="product-spec-grid">
+              ${specEntries.map(([key, value]) => `<div class="product-spec"><span>${esc(specLabels[key] || key)}</span><strong>${esc(value)}</strong></div>`).join('')}
+            </div>
           </div>
 
           ${configHTML}
