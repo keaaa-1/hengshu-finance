@@ -987,7 +987,7 @@ async function updateOrderStatus(db, request, user, id) {
     const product = await db.prepare('SELECT * FROM products WHERE id = ?').bind(order.product_id).first();
     if (!product) throw new HttpError('订单关联的机器不存在', 409);
     const availableIps = await countAvailableIps(db, product.id);
-    if (availableIps < 1) throw new HttpError(`IP 池库存不足：需要 ${order.quantity} 个，当前可用 ${availableIps} 个`, 409);
+    if (availableIps < 1) throw new HttpError('IP 池库存不足：当前没有可用 IP', 409);
     const stockResult = await db
       .prepare('UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?')
       .bind(order.quantity, order.product_id, order.quantity)
