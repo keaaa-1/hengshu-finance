@@ -223,12 +223,14 @@ async function catalog(db, url) {
 }
 
 async function productDetail(db, slug) {
+  let key = slug;
+  try { key = decodeURIComponent(slug); } catch { key = slug; }
   const settings = await getSettings(db);
   const groupsTree = await catalogGroups(db);
   const flat = flattenGroups(groupsTree);
   const row = await db
     .prepare("SELECT * FROM products WHERE (slug = ? OR CAST(id AS TEXT) = ?) AND status = 'active'")
-    .bind(slug, slug)
+    .bind(key, key)
     .first();
   if (!row) throw new HttpError('该机器不存在或已下架', 404);
   const product = productRowToJson(row, flat);
