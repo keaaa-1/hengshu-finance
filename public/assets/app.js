@@ -1341,7 +1341,7 @@ async function renderServiceDetail() {
             <div><span>SSH 端口</span><strong class="mono">22</strong></div>
             <div><span>订单号</span><strong class="mono">${esc(order?.order_no || '—')}</strong></div>
           </div>
-          <p class="card-sub">请使用 SSH 客户端连接 <code id="service-ssh-command">ssh ${esc(service.login_username || 'root')}@${esc(firstIp)}</code>。密码仅用于本服务，请勿泄露。</p>
+          <p class="card-sub">SSH 连接使用 22 端口和密码直接登录：<code id="service-ssh-command">ssh ${esc(service.login_username || 'root')}@${esc(firstIp)}</code>。agent 仅用于电源、重装和命令任务，不参与 SSH 终端。</p>
         </div>
         <div class="order-card">
           <div class="card-heading"><h2>服务规格</h2><span>已交付</span></div>
@@ -1364,7 +1364,7 @@ async function renderServiceDetail() {
             <button class="action-tile" data-service-action="shutdown" ${!data.controls.power || locked ? 'disabled' : ''}>${icon('activity', 22)}<strong>关机</strong><small>安全关机</small></button>
             <button class="action-tile" data-service-action="reinstall" ${!data.controls.power || locked ? 'disabled' : ''}>${icon('download', 22)}<strong>重装系统</strong><small>选择系统模板</small></button>
             <button class="action-tile" data-service-action="command" ${!data.controls.command || locked ? 'disabled' : ''}>${icon('play', 22)}<strong>运行命令</strong><small>通过 agent 执行</small></button>
-            <button type="button" class="action-tile ${locked || !data.webssh_url ? 'disabled' : ''}" id="service-webssh" data-service-ssh ${locked || !data.webssh_url ? 'aria-disabled="true"' : ''}>${icon('square-terminal', 22)}<strong>SSH 联机</strong><small>黑底白字终端</small></button>
+            <button type="button" class="action-tile ${locked || !data.webssh_url ? 'disabled' : ''}" id="service-webssh" data-service-ssh ${locked || !data.webssh_url ? 'aria-disabled="true"' : ''}>${icon('square-terminal', 22)}<strong>SSH 连接</strong><small>黑底白字终端</small></button>
           </div>
           ${locked ? `<div class="inline-note">${icon('warning', 14)} ${locked}</div>` : ''}
         </div>
@@ -1408,7 +1408,7 @@ async function renderServiceDetail() {
     if (locked) return toast(locked, 'error');
     const active = document.querySelector('[data-ip-index].active');
     const ip = ips[Number(active?.dataset.ipIndex || 0)];
-    if (!ip?.webssh_url) return toast('当前 IP 无法建立 SSH 联机', 'error');
+    if (!ip?.webssh_url) return toast('当前 IP 无法建立 SSH 连接', 'error');
     openSshTerminal(service, ip);
   });
 }
@@ -1451,10 +1451,10 @@ async function openSshTerminal(service, ip) {
   let retrying = false;
   let statusTimer = null;
   openModal({
-    title: 'SSH 联机',
+    title: 'SSH 连接',
     className: 'ssh-modal',
     subtitle: `${service.name} · ${ip.address}`,
-    body: `<div class="ssh-terminal-shell"><div class="ssh-terminal-bar"><span class="ssh-dot"></span><span id="ssh-terminal-status">正在建立 SSH 联机…</span><span class="ssh-terminal-target">${esc(service.login_username || 'root')}@${esc(ip.address)}</span></div><div id="ssh-term-mount" class="ssh-term-mount"></div><div id="ssh-terminal-overlay" class="ssh-terminal-overlay"><strong>正在连接</strong><span>最多自动重试 3 次</span></div></div><p class="ssh-terminal-note">黑底白字终端 · 失败 3 次后停止重试 · 关闭窗口即断开</p>`,
+    body: `<div class="ssh-terminal-shell"><div class="ssh-terminal-bar"><span class="ssh-dot"></span><span id="ssh-terminal-status">正在建立 SSH 连接…</span><span class="ssh-terminal-target">${esc(service.login_username || 'root')}@${esc(ip.address)}</span></div><div id="ssh-term-mount" class="ssh-term-mount"></div><div id="ssh-terminal-overlay" class="ssh-terminal-overlay"><strong>正在连接</strong><span>最多自动重试 3 次</span></div></div><p class="ssh-terminal-note">黑底白字终端 · 失败 3 次后停止重试 · 关闭窗口即断开</p>`,
     footer: '<button class="btn btn-outline" data-modal-close>关闭联机</button>',
   });
   const mount = document.getElementById('ssh-term-mount');
@@ -1492,15 +1492,15 @@ async function openSshTerminal(service, ip) {
       retrying = true;
       statusTimer = setTimeout(() => { retrying = false; start(); }, 900);
     } else {
-      setStatus('SSH 联机失败，已停止重试');
+      setStatus('SSH 连接失败，已停止重试');
       if (overlay) { overlay.hidden = false; overlay.querySelector('strong').textContent = '已停止重试'; overlay.querySelector('span').textContent = '请检查服务器状态或稍后重试'; }
     }
   };
   const start = async () => {
     if (closed) return;
     attempts += 1;
-    if (attempts > 3) { fail('SSH 联机失败，已停止重试', false); return; }
-    setStatus(attempts === 1 ? '正在建立 SSH 联机…' : `正在重试 SSH 联机（${attempts}/3）…`);
+    if (attempts > 3) { fail('SSH 连接失败，已停止重试', false); return; }
+    setStatus(attempts === 1 ? '正在建立 SSH 连接…' : `正在重试 SSH 连接（${attempts}/3）…`);
     try {
       const response = await fetch(`${apiOrigin}/api/session?key=${encodeURIComponent(key)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
       const session = await response.json();
@@ -1535,11 +1535,11 @@ async function openSshTerminal(service, ip) {
       socket.addEventListener('close', () => {
         if (closed) return;
         if (ready) { ready = false; fail('SSH 连接已断开', true); }
-        else fail('SSH 联机失败', true);
+        else fail('SSH 连接失败', true);
       });
       socket.addEventListener('error', () => {});
     } catch (error) {
-      fail(error.message || 'SSH 联机失败', true);
+      fail(error.message || 'SSH 连接失败', true);
     }
   };
   term.onData((data) => { if (socket?.readyState === WebSocket.OPEN && ready) socket.send(JSON.stringify({ type: 'input', data })); });
