@@ -375,6 +375,8 @@ https://ssh.hengshu.ccwu.cc
 │  ├─ 0007_service_credentials.sql # 登录凭据 / 关机 / 重装
 │  ├─ 0008_support_chat.sql    # 内置客服
 │  ├─ 0009_domains.sql         # 二级域名
+│  ├─ 0010_range_defaults.sql  # 云服务器默认拖动条配置
+│  └─ 0011_range_cloud.sql     # 云服务器统一拖动条
 │  ├─ 0005_control_seed.sql  # 控制权限补充
 │  └─ 0006_payment_channels.sql # 支付接口
 ├─ public/
