@@ -273,7 +273,7 @@ export function cycleLabel(cycle) {
   return `${cycle.qty} ${unit}`;
 }
 
-export function quoteProduct(product, { cycleIndex = 0, quantity = 1, configKeys = [] } = {}) {
+export function quoteProduct(product, { cycleIndex = 0, quantity = 1, configKeys = [], configValues = {} } = {}) {
   const cycles = product.cycles || [];
   const index = Math.min(Math.max(0, int(cycleIndex, 0)), Math.max(0, cycles.length - 1));
   const cycle = cycles[index];
@@ -281,8 +281,24 @@ export function quoteProduct(product, { cycleIndex = 0, quantity = 1, configKeys
   const qty = Math.min(100, Math.max(1, int(quantity, 1)));
   const allowed = new Set((product.config || []).map((c) => c.key));
   const keys = [...new Set(Array.isArray(configKeys) ? configKeys : [])].filter((k) => allowed.has(k));
-  const selected = (product.config || []).filter((c) => keys.includes(c.key));
-  const addonPerUnit = selected.reduce((sum, c) => sum + int(c.price_cents), 0);
+  const allConfig = product.config || [];
+  const selected = [];
+  let addonPerUnit = 0;
+  for (const c of allConfig) {
+    if (c.type === 'range') {
+      const min = Number(c.min ?? 0);
+      const max = Number(c.max ?? min);
+      const step = Math.max(1, Number(c.step ?? 1));
+      const raw = Number(configValues?.[c.key] ?? min);
+      const value = Math.min(max, Math.max(min, Number.isFinite(raw) ? raw : min));
+      const steps = Math.max(0, Math.round((value - min) / step));
+      addonPerUnit += steps * int(c.price_cents);
+      selected.push({ ...c, value, addon_cents: steps * int(c.price_cents) });
+    } else if (keys.includes(c.key)) {
+      addonPerUnit += int(c.price_cents);
+      selected.push({ ...c, addon_cents: int(c.price_cents) });
+    }
+  }
   const subtotal = cycle.price_cents * qty;
   const addon = addonPerUnit * qty;
   const gross = subtotal + addon;
@@ -296,6 +312,13 @@ export function quoteProduct(product, { cycleIndex = 0, quantity = 1, configKeys
       label: c.label,
       description: c.description || '',
       price_cents: int(c.price_cents),
+      addon_cents: c.addon_cents ?? int(c.price_cents),
+      type: c.type || 'checkbox',
+      value: c.value ?? null,
+      min: c.min ?? null,
+      max: c.max ?? null,
+      step: c.step ?? null,
+      unit: c.unit || '',
     })),
     unit_price_cents: cycle.price_cents,
     subtotal_cents: subtotal,

@@ -35,7 +35,9 @@ import {
   templateRow,
 } from '../data.js';
 import { audit, requireAdmin } from '../auth.js';
+import { passwordList, pickServicePassword } from '../credentials.js';
 import { handleSupportAdmin } from '../support.js';
+import { handleDomainsAdmin } from '../domains.js';
 import { pushOrderToSupplier, syncSupplierProducts, testSupplier } from '../connectors.js';
 import {
   getNotificationConfigForAdmin,
@@ -158,6 +160,11 @@ export async function handleAdmin(request, env, ctx, url, path) {
 
   if (sub === '/notifications' && method === 'GET') return listNotifications(db);
   if (sub === '/notifications/test' && method === 'POST') return sendTest(db, request, user);
+
+  if (sub === '/domains' || sub.startsWith('/domains/')) {
+    const domains = await handleDomainsAdmin(request, db, user, path);
+    if (domains) return domains;
+  }
 
   if (sub.startsWith('/support')) {
     const support = await handleSupportAdmin(request, db, user, path);
@@ -385,11 +392,17 @@ function sanitizeConfig(input) {
       let key = str(item?.key, 60) || slugify(label, `opt-${randomId(4).toLowerCase()}`);
       if (seen.has(key)) key = `${key}-${randomId(3).toLowerCase()}`;
       seen.add(key);
+      const type = item?.type === 'range' ? 'range' : 'checkbox';
       return {
         key,
         label,
         description: str(item?.description, 200),
         price_cents: Math.max(0, int(item?.price_cents, 0)),
+        type,
+        min: type === 'range' ? Math.max(0, int(item?.min, 0)) : null,
+        max: type === 'range' ? Math.max(1, int(item?.max, 100)) : null,
+        step: type === 'range' ? Math.max(1, int(item?.step, 1)) : null,
+        unit: type === 'range' ? str(item?.unit, 20) : '',
       };
     })
     .filter(Boolean)
@@ -417,7 +430,13 @@ function validateProductInput(body) {
     ip_addresses: normalizeIpAddresses(body.ip_addresses ?? body.ip_address),
     location: str(body.location, 100),
     login_username: str(body.login_username, 80),
-    login_password: str(body.login_password, 200),
+    login_password: (() => {
+      const values = passwordList(body.login_password);
+      if (values.length !== String(body.login_password || '').split(/\r?\n/).filter((item) => item.trim()).length) {
+        throw new HttpError('登录密码不能重复，请每行填写一个不同的密码', 422);
+      }
+      return values.join('\n');
+    })(),
     os_name: str(body.os_name, 80),
     specs,
     allow_config: bool(body.allow_config),
@@ -995,6 +1014,7 @@ async function updateOrderStatus(db, request, user, id) {
     if ((stockResult.meta?.changes || 0) < 1) throw new HttpError('库存不足，无法标记支付', 409);
     const ips = await allocateProductIps(db, product.id, order.quantity, id);
     const ipText = ips.map((ip) => ip.ip_address).join(', ');
+    const servicePassword = await pickServicePassword(db, product);
     await db.prepare("UPDATE orders SET status = 'active', paid_at = datetime('now'), payment_method = 'admin', ip_address = ?, updated_at = datetime('now') WHERE id = ?").bind(ipText, id).run();
     await db.prepare("UPDATE invoices SET status = 'paid', paid_at = datetime('now') WHERE order_id = ?").bind(id).run();
     if (order.coupon_code) {
@@ -1011,7 +1031,7 @@ async function updateOrderStatus(db, request, user, id) {
         .bind(svcNo, order.user_id, id, order.product_id, order.product_name, ipText,
           order.specs_json, order.config_json, order.cycle_unit, order.cycle_qty,
           addDuration(new Date(), order.cycle_unit, order.cycle_qty), randomId(40),
-          product.allow_reboot ? 1 : 0, product.allow_command ? 1 : 0, product.login_username || 'root', product.login_password || '', product.os_name || 'Debian 12')
+          product.allow_reboot ? 1 : 0, product.allow_command ? 1 : 0, product.login_username || 'root', servicePassword, product.os_name || 'Debian 12')
         .run();
       service = await db.prepare('SELECT id FROM services WHERE service_no = ?').bind(svcNo).first();
       if (service) await attachIpsToService(db, ips, service.id);

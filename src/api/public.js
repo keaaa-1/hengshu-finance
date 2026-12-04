@@ -44,9 +44,11 @@ import {
   requireUser,
   verifyPassword,
 } from '../auth.js';
+import { pickServicePassword } from '../credentials.js';
 import { notifyOrderPaid, sendTemplatedNotification, testNotification } from '../notifications.js';
 import { allocateProductIps, assignIpToService, attachIpsToService, countAvailableIps, releaseOrderIps } from '../ips.js';
 import { handleSupport } from '../support.js';
+import { handleDomains } from '../domains.js';
 import {
   channelByCode,
   channelById,
@@ -69,6 +71,11 @@ export async function handlePublic(request, env, ctx, url, path) {
   }
 
   if (path === '/api/home' && method === 'GET') return home(db);
+
+  if (path.startsWith('/api/domains')) {
+    const domain = await handleDomains(request, db, url, path);
+    if (domain) return domain;
+  }
 
   if (path.startsWith('/api/support')) {
     const support = await handleSupport(request, db, url, path);
@@ -266,6 +273,7 @@ async function validateCoupon(db, request) {
       cycleIndex: int(body.cycle_index),
       quantity: int(body.quantity, 1),
       configKeys: body.config_keys || [],
+      configValues: body.config_values || {},
       coupon_code: str(body.coupon_code, 64),
     },
     user,
@@ -348,6 +356,7 @@ async function createOrder(db, request, ctx) {
       cycleIndex: int(body.cycle_index),
       quantity,
       configKeys: body.config_keys || [],
+      configValues: body.config_values || {},
       coupon_code: str(body.coupon_code, 64),
     },
     user,
@@ -606,6 +615,7 @@ async function payOrder(db, request, ctx, no) {
 
     allocated = await allocateProductIps(db, product.id, order.quantity, order.id);
     const ipText = allocated.map((ip) => ip.ip_address).join(', ');
+    const servicePassword = await pickServicePassword(db, product);
     let service = await db.prepare('SELECT * FROM services WHERE order_id = ?').bind(order.id).first();
     if (!service) {
       const svcNo = serviceNo();
@@ -634,7 +644,7 @@ async function payOrder(db, request, ctx, no) {
           product.allow_reboot ? 1 : 0,
           product.allow_command ? 1 : 0,
           product.login_username || 'root',
-          product.login_password || '',
+          servicePassword,
           product.os_name || 'Debian 12',
         )
         .run();

@@ -53,6 +53,7 @@ function headerHTML() {
           <div class="nav-links">
             <a href="/" class="${isActive('/') ? 'active' : ''}">官网</a>
             <a href="/machines" class="${isActive('/machines') ? 'active' : ''}">机器目录</a>
+            <a href="/domains" class="${isActive('/domains') ? 'active' : ''}">二级域名</a>
             <a href="/machines?kind=cloud">云服务器</a>
             <a href="/machines?kind=dedicated">独立服务器</a>
             <a href="/status" class="${isActive('/status') ? 'active' : ''}">服务状态</a>
@@ -72,6 +73,7 @@ function headerHTML() {
       <div class="container">
         <a href="/">官网 ${icon('chevronRight', 16)}</a>
         <a href="/machines">机器目录 ${icon('chevronRight', 16)}</a>
+        <a href="/domains">二级域名 ${icon('chevronRight', 16)}</a>
         <a href="/machines?kind=cloud">云服务器 ${icon('chevronRight', 16)}</a>
         <a href="/machines?kind=vhost">虚拟主机 ${icon('chevronRight', 16)}</a>
         <a href="/machines?kind=dedicated">独立服务器 ${icon('chevronRight', 16)}</a>
@@ -101,6 +103,7 @@ function footerHTML() {
           <div class="footer-links">
             <a href="/">官网</a>
             <a href="/machines">机器目录</a>
+            <a href="/domains">二级域名</a>
             <a href="/status">服务状态</a>
             <a href="/policy">服务条款</a>
             <a href="mailto:${esc(site.support_email || 'support@hengshu.cn')}">联系客服</a>
@@ -584,6 +587,10 @@ async function renderProduct(slug) {
   let cycleIndex = defaultCycleIndex;
   let quantity = 1;
   let configKeys = new Set();
+  const configValues = {};
+  for (const option of config) {
+    if (option.type === 'range') configValues[option.key] = Number(option.min || 0);
+  }
   let couponCode = '';
   let busy = false;
 
@@ -597,9 +604,13 @@ async function renderProduct(slug) {
   const configHTML = product.allow_config && config.length
     ? `<div class="order-card">
         <div class="card-heading"><h2>可修改配置</h2><span>按周期计费</span></div>
-        <p class="card-sub">该机器允许在购买时调整以下配置，费用会加入订单总额。</p>
+        <p class="card-sub">拖动或勾选配置，费用会实时加入订单总额。</p>
         <div class="config-option-list" id="config-options">
-          ${config.map((option) => `<label class="config-option">
+          ${config.map((option) => option.type === 'range' ? `<div class="config-range" data-range-key="${esc(option.key)}">
+            <div class="config-range-head"><strong>${esc(option.label)}</strong><span data-range-price>+ ¥0</span></div>
+            <input type="range" min="${Number(option.min || 0)}" max="${Number(option.max || 100)}" step="${Number(option.step || 1)}" value="${Number(option.min || 0)}" data-range-input>
+            <div class="config-range-meta"><span><b data-range-value>${Number(option.min || 0)}</b> ${esc(option.unit || '')}</span><span>${esc(option.description || '拖动调整')}</span></div>
+          </div>` : `<label class="config-option">
             <input type="checkbox" value="${esc(option.key)}" data-config-key="${esc(option.key)}">
             <span class="config-check">${icon('check', 12)}</span>
             <span class="config-option-copy"><strong>${esc(option.label)}</strong><small>${esc(option.description || '随订单一起生效')}</small></span>
@@ -625,11 +636,12 @@ async function renderProduct(slug) {
       </div>`
     : '';
 
-  const specLabels = { cpu: 'CPU', memory: '内存', disk: '硬盘', bandwidth: '带宽', traffic: '流量', ipv4: 'IPv4', virtualization: '虚拟化', region: '地域', io: '读写速度', control_panel: '控制面板', raid: 'RAID', defense: '防护' };
+  const specLabels = { cpu: 'CPU', memory: '内存', disk: '硬盘', bandwidth: '带宽', traffic: '流量', ipv4: 'IPv4', virtualization: '虚拟化', region: '地域', io: '读写速度', control_panel: '控制面板', raid: 'RAID', defense: '防护', os_name: '默认系统' };
   const specOrder = ['cpu', 'memory', 'disk', 'bandwidth', 'traffic', 'ipv4', 'virtualization', 'io', 'control_panel', 'defense', 'raid', 'region'];
   const specEntries = Object.entries(product.specs || {})
     .filter(([, value]) => value)
     .sort(([a], [b]) => (specOrder.indexOf(a) < 0 ? 99 : specOrder.indexOf(a)) - (specOrder.indexOf(b) < 0 ? 99 : specOrder.indexOf(b)));
+  if (product.os_name) specEntries.push(['os_name', product.os_name]);
   const content = `
     <div class="container">
       <div class="breadcrumb">
@@ -762,7 +774,7 @@ async function renderProduct(slug) {
     document.getElementById('buy-total').textContent = money(quote.gross_cents);
     document.getElementById('buy-unit').textContent = `/ ${quote.cycle_label}`;
     document.getElementById('sum-subtotal').textContent = money(quote.subtotal_cents);
-    document.getElementById('sum-extra').innerHTML = quote.config.map((item) => `<div class="summary-row"><span>${esc(item.label)}</span><span>${money(item.price_cents * quote.quantity)}</span></div>`).join('');
+    document.getElementById('sum-extra').innerHTML = quote.config.map((item) => `<div class="summary-row"><span>${esc(item.label)}</span><span>${money((item.addon_cents ?? item.price_cents) * quote.quantity)}</span></div>`).join('');
     const campaignRow = document.getElementById('sum-campaign-row');
     campaignRow.style.display = quote.campaign?.discount_cents ? 'flex' : 'none';
     document.getElementById('sum-campaign').textContent = quote.campaign?.discount_cents ? `− ${money(quote.campaign.discount_cents)}` : '—';
@@ -791,7 +803,7 @@ async function renderProduct(slug) {
     try {
       const dataQuote = await api('/api/coupons/validate', {
         method: 'POST',
-        body: { product_id: product.id, cycle_index: cycleIndex, quantity, config_keys: [...configKeys], coupon_code: couponCode },
+        body: { product_id: product.id, cycle_index: cycleIndex, quantity, config_keys: [...configKeys], config_values: configValues, coupon_code: couponCode },
       });
       setQuote(dataQuote.quote);
     } catch {
@@ -812,6 +824,23 @@ async function renderProduct(slug) {
     if (input.checked) configKeys.add(input.value);
     else configKeys.delete(input.value);
     updateLocal();
+    refreshQuote();
+  });
+  document.getElementById('config-options')?.addEventListener('input', (event) => {
+    const input = event.target.closest('[data-range-input]');
+    if (!input) return;
+    const range = input.closest('[data-range-key]');
+    const key = range.dataset.rangeKey;
+    const value = Number(input.value);
+    configValues[key] = value;
+    const option = config.find((item) => item.key === key);
+    const valueEl = range.querySelector('[data-range-value]');
+    if (valueEl) valueEl.textContent = String(value);
+    const priceEl = range.querySelector('[data-range-price]');
+    if (priceEl && option) {
+      const steps = Math.max(0, Math.round((value - Number(option.min || 0)) / Math.max(1, Number(option.step || 1))));
+      priceEl.textContent = `+ ${money(steps * Number(option.price_cents || 0))}`;
+    }
     refreshQuote();
   });
   document.querySelector('[data-action="qty-minus"]')?.addEventListener('click', () => {
@@ -851,6 +880,7 @@ async function renderProduct(slug) {
           cycle_index: cycleIndex,
           quantity,
           config_keys: [...configKeys],
+          config_values: configValues,
           coupon_code: couponCode,
           payment_method: state.site?.payment_methods?.[0]?.key || 'alipay',
         },
@@ -1236,6 +1266,42 @@ function accountSpecs(specs = {}) {
     .map(([label, value]) => `<span>${label}<strong>${esc(value)}</strong></span>`).join('');
 }
 
+async function renderDomains() {
+  await loadBootstrap();
+  const data = await api('/api/domains');
+  const zones = data.zones || [];
+  const cards = zones.map((zone) => `<form class="domain-card" data-domain-zone="${zone.id}">
+    <div class="domain-card-head"><div><span class="section-kicker">二级域名</span><h2>${esc(zone.name || zone.zone)}</h2></div><span class="status-pill success">${zone.stock} 个库存</span></div>
+    <p>${esc(zone.description || '输入前缀即可注册，按年计费。')}</p>
+    <div class="domain-input-row"><span>.</span><input name="prefix" placeholder="yourname" pattern="[a-z0-9][a-z0-9-]*" maxlength="40" required><strong>.${esc(zone.zone)}</strong></div>
+    <div class="domain-card-foot"><div><strong>${money(zone.price_cents)}</strong><span>/ ${zone.years} 年</span></div><button class="btn btn-primary" type="submit">立即注册 ${icon('arrowRight', 13)}</button></div>
+  </form>`).join('');
+  const content = `<div class="container domains-page">
+    <section class="page-hero compact"><span class="section-kicker">DOMAIN / 二级域名</span><h1>给项目一个短名字</h1><p>选择后缀，输入前缀，注册后立即生成域名记录与发票。</p></section>
+    <div class="domain-grid">${cards || empty('暂时没有可售后缀', '管理员添加后缀后会显示在这里。')}</div>
+  </div>`;
+  renderShell(content);
+  document.querySelectorAll('[data-domain-zone]').forEach((form) => {
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!state.user) return navigate(`/login?next=${encodeURIComponent('/domains')}`);
+      const zoneId = Number(form.dataset.domainZone);
+      const prefix = form.elements.prefix.value.trim().toLowerCase();
+      if (!/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(prefix)) return toast('前缀只能包含小写字母、数字和中间连字符', 'error');
+      const button = form.querySelector('button[type="submit"]');
+      button.disabled = true;
+      try {
+        const result = await api('/api/domains/register', { method: 'POST', body: { zone_id: zoneId, prefix } });
+        toast(`${result.fqdn} 注册成功`, 'success');
+        form.innerHTML = `<div class="domain-success"><strong>${esc(result.fqdn)}</strong><p>注册成功，有效期至 ${formatDate(result.expires_at, { time: false })}。订单号 ${esc(result.order_no)}。</p><a href="/account?tab=orders" class="btn btn-outline">查看订单</a></div>`;
+      } catch (error) {
+        toast(error.message, 'error');
+        button.disabled = false;
+      }
+    });
+  });
+}
+
 async function renderServiceDetail() {
   await loadBootstrap();
   if (!state.user) return navigate(`/login?next=${encodeURIComponent(window.location.pathname)}`, { replace: true });
@@ -1298,7 +1364,7 @@ async function renderServiceDetail() {
             <button class="action-tile" data-service-action="shutdown" ${!data.controls.power || locked ? 'disabled' : ''}>${icon('activity', 22)}<strong>关机</strong><small>安全关机</small></button>
             <button class="action-tile" data-service-action="reinstall" ${!data.controls.power || locked ? 'disabled' : ''}>${icon('download', 22)}<strong>重装系统</strong><small>选择系统模板</small></button>
             <button class="action-tile" data-service-action="command" ${!data.controls.command || locked ? 'disabled' : ''}>${icon('play', 22)}<strong>运行命令</strong><small>通过 agent 执行</small></button>
-            <a class="action-tile ${locked || !data.webssh_url ? 'disabled' : ''}" href="${locked || !data.webssh_url ? '#' : data.webssh_url}" target="_blank" rel="noopener" id="service-webssh" data-webssh ${locked || !data.webssh_url ? 'aria-disabled="true"' : ''}>${icon('square-terminal', 22)}<strong>WebSSH</strong><small>浏览器终端</small></a>
+            <button type="button" class="action-tile ${locked || !data.webssh_url ? 'disabled' : ''}" id="service-webssh" data-service-ssh ${locked || !data.webssh_url ? 'aria-disabled="true"' : ''}>${icon('square-terminal', 22)}<strong>SSH 联机</strong><small>黑底白字终端</small></button>
           </div>
           ${locked ? `<div class="inline-note">${icon('warning', 14)} ${locked}</div>` : ''}
         </div>
@@ -1338,22 +1404,154 @@ async function renderServiceDetail() {
       }
     });
   });
-  document.querySelector('[data-webssh]')?.addEventListener('click', (event) => {
-    if (locked) {
-      event.preventDefault();
-      toast(locked, 'error');
-    } else if (!data.webssh_url) {
-      event.preventDefault();
-      toast('WebSSH 网关未配置，请联系管理员', 'error');
-    }
+  document.querySelector('[data-service-ssh]')?.addEventListener('click', () => {
+    if (locked) return toast(locked, 'error');
+    const active = document.querySelector('[data-ip-index].active');
+    const ip = ips[Number(active?.dataset.ipIndex || 0)];
+    if (!ip?.webssh_url) return toast('当前 IP 无法建立 SSH 联机', 'error');
+    openSshTerminal(service, ip);
   });
+}
+
+let sshCleanup = null;
+let xtermPromise = null;
+
+function loadScriptOnce(src) {
+  return new Promise((resolve, reject) => {
+    if (document.querySelector(`script[src="${src}"]`)) return resolve();
+    const script = document.createElement('script');
+    script.src = src;
+    script.onload = resolve;
+    script.onerror = reject;
+    document.head.appendChild(script);
+  });
+}
+
+function loadXterm() {
+  if (!xtermPromise) xtermPromise = Promise.all([loadScriptOnce('/assets/vendor/xterm.js'), loadScriptOnce('/assets/vendor/addon-fit.js')]);
+  return xtermPromise;
+}
+
+async function openSshTerminal(service, ip) {
+  if (sshCleanup) { sshCleanup(); sshCleanup = null; }
+  try { await loadXterm(); } catch { return toast('终端组件加载失败，请刷新页面', 'error'); }
+  const TerminalCtor = window.Terminal || window.xterm?.Terminal;
+  const FitAddonCtor = window.FitAddon?.FitAddon;
+  if (!TerminalCtor) return toast('终端组件不可用', 'error');
+  const target = new URL(ip.webssh_url);
+  const key = target.searchParams.get('key') || '';
+  const apiOrigin = target.origin;
+  const wsOrigin = apiOrigin.replace(/^http/, 'ws');
+  let socket = null;
+  let term = null;
+  let fit = null;
+  let attempts = 0;
+  let ready = false;
+  let closed = false;
+  let retrying = false;
+  let statusTimer = null;
+  openModal({
+    title: 'SSH 联机',
+    className: 'ssh-modal',
+    subtitle: `${service.name} · ${ip.address}`,
+    body: `<div class="ssh-terminal-shell"><div class="ssh-terminal-bar"><span class="ssh-dot"></span><span id="ssh-terminal-status">正在建立 SSH 联机…</span><span class="ssh-terminal-target">${esc(service.login_username || 'root')}@${esc(ip.address)}</span></div><div id="ssh-term-mount" class="ssh-term-mount"></div><div id="ssh-terminal-overlay" class="ssh-terminal-overlay"><strong>正在连接</strong><span>最多自动重试 3 次</span></div></div><p class="ssh-terminal-note">黑底白字终端 · 失败 3 次后停止重试 · 关闭窗口即断开</p>`,
+    footer: '<button class="btn btn-outline" data-modal-close>关闭联机</button>',
+  });
+  const mount = document.getElementById('ssh-term-mount');
+  const statusEl = document.getElementById('ssh-terminal-status');
+  const overlay = document.getElementById('ssh-terminal-overlay');
+  if (!mount || !TerminalCtor) return;
+  term = new TerminalCtor({
+    cursorBlink: true,
+    fontSize: 14,
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
+    lineHeight: 1.18,
+    scrollback: 5000,
+    theme: { background: '#050505', foreground: '#f4f3ef', cursor: '#ff3b30', selectionBackground: '#3a3a3a', black: '#050505', white: '#f4f3ef', brightWhite: '#ffffff' },
+  });
+  if (FitAddonCtor) { fit = new FitAddonCtor(); term.loadAddon(fit); }
+  term.open(mount);
+  setTimeout(() => { try { fit?.fit(); } catch {} term.focus(); }, 80);
+  const setStatus = (text) => { if (statusEl) statusEl.textContent = text; };
+  const cleanup = () => {
+    closed = true;
+    if (statusTimer) clearTimeout(statusTimer);
+    try { socket?.close(); } catch {}
+    socket = null;
+    try { term?.dispose(); } catch {}
+    term = null;
+  };
+  sshCleanup = cleanup;
+  document.querySelectorAll('.ssh-modal [data-modal-close], .modal-root .modal-backdrop').forEach((el) => el.addEventListener('click', cleanup));
+  const fail = (message, retry = true) => {
+    if (closed) return;
+    setStatus(message);
+    if (overlay) { overlay.hidden = false; overlay.querySelector('strong').textContent = '连接失败'; overlay.querySelector('span').textContent = message; }
+    if (retry && attempts < 3) {
+      if (retrying) return;
+      retrying = true;
+      statusTimer = setTimeout(() => { retrying = false; start(); }, 900);
+    } else {
+      setStatus('SSH 联机失败，已停止重试');
+      if (overlay) { overlay.hidden = false; overlay.querySelector('strong').textContent = '已停止重试'; overlay.querySelector('span').textContent = '请检查服务器状态或稍后重试'; }
+    }
+  };
+  const start = async () => {
+    if (closed) return;
+    attempts += 1;
+    if (attempts > 3) { fail('SSH 联机失败，已停止重试', false); return; }
+    setStatus(attempts === 1 ? '正在建立 SSH 联机…' : `正在重试 SSH 联机（${attempts}/3）…`);
+    try {
+      const response = await fetch(`${apiOrigin}/api/session?key=${encodeURIComponent(key)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+      const session = await response.json();
+      if (!response.ok || !session.ticket) throw new Error(session.error || '无法创建 SSH 会话');
+      if (closed) return;
+      socket = new WebSocket(`${wsOrigin}/api/ssh?ticket=${encodeURIComponent(session.ticket)}&session=${encodeURIComponent(session.sessionId)}&key=${encodeURIComponent(key)}`);
+      socket.binaryType = 'arraybuffer';
+      socket.addEventListener('open', () => {
+        try { fit?.fit(); } catch {}
+        socket.send(JSON.stringify({ type: 'connect', host: ip.address, port: 22, username: service.login_username || 'root', password: service.login_password || '', authMethod: 'password', cols: term.cols, rows: term.rows, term: 'xterm-256color', encoding: 'utf-8' }));
+        setStatus('SSH 握手…');
+      });
+      socket.addEventListener('message', (event) => {
+        if (typeof event.data !== 'string') { term.write(new Uint8Array(event.data)); return; }
+        let message;
+        try { message = JSON.parse(event.data); } catch { return; }
+        if (message.type === 'host_key') {
+          socket.send(JSON.stringify({ type: 'host_key_decision', accept: true, fingerprint: message.fingerprint }));
+          setStatus('已确认主机密钥，正在认证…');
+        } else if (message.type === 'ready' || message.event === 'shell_ready') {
+          ready = true; attempts = 0;
+          if (overlay) overlay.hidden = true;
+          setStatus('SSH 已连接');
+          try { fit?.fit(); socket.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows })); } catch {}
+          term.focus();
+        } else if (message.type === 'error') {
+          fail(message.message || 'SSH 连接失败', message.retryable !== false);
+        } else if (message.type === 'status' && message.message) {
+          setStatus(message.message);
+        }
+      });
+      socket.addEventListener('close', () => {
+        if (closed) return;
+        if (ready) { ready = false; fail('SSH 连接已断开', true); }
+        else fail('SSH 联机失败', true);
+      });
+      socket.addEventListener('error', () => {});
+    } catch (error) {
+      fail(error.message || 'SSH 联机失败', true);
+    }
+  };
+  term.onData((data) => { if (socket?.readyState === WebSocket.OPEN && ready) socket.send(JSON.stringify({ type: 'input', data })); });
+  term.onResize(({ cols, rows }) => { if (socket?.readyState === WebSocket.OPEN && ready) socket.send(JSON.stringify({ type: 'resize', cols, rows })); });
+  start();
 }
 
 function openReinstall(service) {
   openModal({
     title: '重装系统',
     subtitle: `${service.name} · 会清空系统盘`,
-    body: `<form id="reinstall-form"><div class="field"><label>目标系统</label><select name="os">${['Debian 12','Ubuntu 22.04','Ubuntu 24.04','CentOS 7'].map((os) => `<option value="${os}" ${service.os_name === os ? 'selected' : ''}>${os}</option>`).join('')}</select><span class="help">重装会清空系统盘，请先备份数据。任务由服务器 agent 执行。</span></div></form>`,
+    body: `<form id="reinstall-form"><div class="field"><label>目标系统</label><select name="os">${['Debian 11','Debian 12','Debian 13','Ubuntu 20.04 LTS','Ubuntu 22.04 LTS','Ubuntu 24.04 LTS','AlmaLinux 8','AlmaLinux 9','Rocky Linux 8','Rocky Linux 9','CentOS 7','CentOS Stream 9','Windows Server 2019','Windows Server 2022'].map((os) => `<option value="${os}" ${service.os_name === os ? 'selected' : ''}>${os}</option>`).join('')}</select><span class="help">重装会清空系统盘，请先备份数据。任务由服务器 agent 执行。</span></div></form>`,
     footer: `<button class="btn btn-outline" data-modal-close>取消</button><button class="btn btn-primary" type="submit" form="reinstall-form">确认重装</button>`,
     onMount: (root) => {
       root.querySelector('#reinstall-form').addEventListener('submit', async (event) => {
@@ -1703,11 +1901,11 @@ async function renderPolicy() {
 /* ============================================================
    弹窗 / 路由
    ============================================================ */
-function openModal({ title, subtitle = '', body, footer = '' }) {
+function openModal({ title, subtitle = '', body, footer = '', className = '' }) {
   modalRegion.innerHTML = `
     <div class="modal-root">
       <div class="modal-backdrop" data-modal-close></div>
-      <div class="modal-card" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <div class="modal-card ${className}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
         <div class="modal-head"><div><h2>${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ''}</div><button class="modal-close" data-modal-close aria-label="关闭">${icon('close', 17)}</button></div>
         <div class="modal-body">${body}</div>
         ${footer ? `<div class="modal-foot">${footer}</div>` : ''}
@@ -1753,6 +1951,7 @@ async function route() {
     if (path === '/login') return renderLogin();
     if (path === '/register') return renderRegister();
     if (path.match(/^\/services\/\d+$/)) return renderServiceDetail();
+    if (path === '/domains') return renderDomains();
     if (path === '/account') return renderAccount();
     if (path === '/status') return renderStatus();
     if (path === '/policy') return renderPolicy();

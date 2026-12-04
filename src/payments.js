@@ -10,6 +10,7 @@ import {
   str,
 } from './lib.js';
 import { audit } from './auth.js';
+import { pickServicePassword } from './credentials.js';
 import { notifyOrderPaid } from './notifications.js';
 import { allocateProductIps, attachIpsToService, countAvailableIps, releaseOrderIps } from './ips.js';
 import { md5 } from './md5.js';
@@ -240,6 +241,7 @@ export async function fulfillPaidOrder(db, order, { method, ctx, request = null,
     stockTaken = true;
     allocated = await allocateProductIps(db, product.id, order.quantity, order.id);
     const ipText = allocated.map((ip) => ip.ip_address).join(', ');
+    const servicePassword = await pickServicePassword(db, product);
     let service = current;
     if (!service) {
       const svcNo = serviceNo();
@@ -268,7 +270,7 @@ export async function fulfillPaidOrder(db, order, { method, ctx, request = null,
           product.allow_reboot ? 1 : 0,
           product.allow_command ? 1 : 0,
           product.login_username || 'root',
-          product.login_password || '',
+          servicePassword,
           product.os_name || 'Debian 12',
         )
         .run();

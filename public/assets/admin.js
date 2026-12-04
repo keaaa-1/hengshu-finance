@@ -34,6 +34,7 @@ const PAGE_META = {
   '/admin/logs': ['审计日志', '审计日志', '后台操作与接口调用记录'],
   '/admin/payments': ['支付接口', '支付接口', '易支付、官方接口与 MPay 配置'],
   '/admin/support': ['客服支持', '客服支持', '人工客服、AI 接口、邮箱与电话'],
+  '/admin/domains': ['二级域名', '二级域名', '后缀、价格、库存与注册记录'],
   '/admin/tasks': ['异步任务', '异步任务', '服务重启、命令执行与 agent 回报'],
 };
 
@@ -47,6 +48,7 @@ const NAV = [
     items: [
       { path: '/admin/products', label: '机器与库存', icon: 'server' },
       { path: '/admin/groups', label: '商品分组', icon: 'layers' },
+      { path: '/admin/domains', label: '二级域名', icon: 'globe' },
       { path: '/admin/templates', label: '模板中心', icon: 'layout' },
     ],
   },
@@ -174,6 +176,7 @@ export async function renderAdminRoute(root, path) {
     else if (path === '/admin/settings') await settingsPage();
     else if (path === '/admin/payments') await paymentsPage();
     else if (path === '/admin/support') await supportAdminPage();
+    else if (path === '/admin/domains') await domainsAdminPage();
     else if (path === '/admin/tasks') await tasksAdminPage();
     else if (path === '/admin/logs') await logsPage();
     else {
@@ -475,10 +478,19 @@ function productConfigRows(config = []) {
 
 function configRowHTML(item = {}) {
   return `<div class="repeater-row config-repeater-row" data-key="${esc(item.key || '')}">
-    <input class="cfg-label" placeholder="配置名称，如：带宽升级" value="${esc(item.label || '')}">
-    <input class="cfg-desc" placeholder="说明" value="${esc(item.description || '')}">
-    <input class="cfg-price" type="number" min="0" step="0.01" placeholder="加价 / 元" value="${item.price_cents ? (item.price_cents / 100).toFixed(2) : ''}">
-    <button type="button" class="repeater-remove" data-remove-row>${icon('close', 12)}</button>
+    <div class="config-main">
+      <input class="cfg-label" placeholder="配置名称，如：带宽升级" value="${esc(item.label || '')}">
+      <input class="cfg-desc" placeholder="说明" value="${esc(item.description || '')}">
+      <input class="cfg-price" type="number" min="0" step="0.01" placeholder="每档加价 / 元" value="${item.price_cents ? (item.price_cents / 100).toFixed(2) : ''}">
+      <button type="button" class="repeater-remove" data-remove-row>${icon('close', 12)}</button>
+    </div>
+    <div class="config-range-fields">
+      <select class="cfg-type">${option('checkbox', '勾选加购', item.type)}${option('range', '拖动条', item.type)}</select>
+      <input class="cfg-min" type="number" min="0" placeholder="最小" value="${item.min ?? ''}">
+      <input class="cfg-max" type="number" min="1" placeholder="最大" value="${item.max ?? ''}">
+      <input class="cfg-step" type="number" min="1" placeholder="步长" value="${item.step ?? ''}">
+      <input class="cfg-unit" placeholder="单位，如 Mbps" value="${esc(item.unit || '')}">
+    </div>
   </div>`;
 }
 
@@ -556,7 +568,7 @@ async function productsPage() {
             <div class="field full"><label>IP 地址池（每行一个）</label><textarea name="ip_addresses" placeholder="203.0.113.21&#10;203.0.113.22&#10;203.0.113.23">${esc((product?.ip_addresses || (product?.ip_address ? [product.ip_address] : [])).join('\n'))}</textarea><span class="help">按购买数量分配 IP；客户购买后可在服务详情点击切换。已分配的 IP 不会被删除。</span></div>
             <div class="field"><label>节点位置</label><input name="location" value="${esc(product?.location || '')}" placeholder="香港 · 荃湾"></div>
             <div class="field"><label>服务器登录用户名</label><input name="login_username" value="${esc(product?.login_username || 'root')}" placeholder="root"></div>
-            <div class="field"><label>服务器登录密码</label><input name="login_password" value="${esc(product?.login_password || '')}" placeholder="客户购买后可见"></div>
+            <div class="field full"><label>服务器登录密码（每行一个，自动分配给服务）</label><textarea name="login_password" style="font-family:var(--mono);min-height:80px" placeholder="Pass@123&#10;Pass@456&#10;Pass@789">${esc(product?.login_password || '')}</textarea><span class="help">每个密码只能添加一次；购买后按顺序分配不同密码。</span></div>
             <div class="field"><label>默认系统</label><input name="os_name" value="${esc(product?.os_name || 'Debian 12')}" placeholder="Debian 12"></div>
             <div class="field"><label>CPU</label><input name="spec_cpu" value="${esc(specs.cpu || '')}" placeholder="2 vCPU"></div>
             <div class="field"><label>内存</label><input name="spec_memory" value="${esc(specs.memory || '')}" placeholder="4 GB"></div>
@@ -641,6 +653,11 @@ async function productsPage() {
             label: row.querySelector('.cfg-label').value.trim(),
             description: row.querySelector('.cfg-desc').value.trim(),
             price_cents: Math.round(Number(row.querySelector('.cfg-price').value || 0) * 100),
+            type: row.querySelector('.cfg-type')?.value || 'checkbox',
+            min: Number(row.querySelector('.cfg-min')?.value || 0),
+            max: Number(row.querySelector('.cfg-max')?.value || 0),
+            step: Number(row.querySelector('.cfg-step')?.value || 1),
+            unit: row.querySelector('.cfg-unit')?.value.trim() || '',
           })).filter((item) => item.label);
           const cycles = [...cycleRepeater.querySelectorAll('.cycle-row')].map((row) => ({
             unit: row.querySelector('.cycle-unit').value,
@@ -1829,6 +1846,66 @@ async function paymentsPage() {
         await paymentsPage();
       },
     });
+  }));
+}
+
+/* ============================================================
+   Domains
+   ============================================================ */
+async function domainsAdminPage() {
+  const data = await api('/api/admin/domains');
+  const zones = data.zones || [];
+  const rows = zones.map((z) => `
+    <tr>
+      <td><span class="strong">${esc(z.zone)}</span><div class="mono" style="color:var(--muted);font-size:10px">${esc(z.name)}</div></td>
+      <td class="num">${money(z.price_cents)}<span class="sub">/ ${z.years} 年</span></td>
+      <td class="num">${z.stock}</td>
+      <td>${statusPill(z.status)}</td>
+      <td><div class="actions"><button data-edit-domain="${z.id}">编辑</button><button data-delete-domain="${z.id}">删除</button></div></td>
+    </tr>`).join('');
+  setContent(`
+    ${pageHead('二级域名', '配置可售卖的后缀、价格和库存。前台客户输入前缀后即可注册。', `<button class="btn btn-primary" data-new-domain>${icon('plus', 13)} 新增后缀</button>`, 'DOMAINS / SUBDOMAIN')}
+    <div class="notice-box info">${icon('globe', 14)}<div>当前按年售卖；客户在前台提交前缀后即时创建域名记录和发票。已注册 ${data.registrations || 0} 个二级域名。</div></div>
+    <div class="panel"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>后缀</th><th>价格</th><th>库存</th><th>状态</th><th>操作</th></tr></thead><tbody>
+      ${rows || `<tr><td colspan="5">${empty('还没有可售后缀', '点击右上角添加一个二级域名后缀。')}</td></tr>`}
+    </tbody></table></div><div class="panel-foot"><span>${zones.length} 个后缀</span><span>SUBDOMAIN</span></div></div>
+  `);
+  const openZone = (zone = null) => {
+    const z = zone || { zone: '', name: '', price_cents: 4900, years: 1, stock: 100, status: 'active', description: '', sort: 0 };
+    openDrawer({
+      title: zone ? '编辑域名后缀' : '新增域名后缀',
+      subtitle: '客户注册时拼接到前缀后面',
+      onMount: undefined,
+      body: `<form id="domain-zone-form"><div class="form-grid">
+        <div class="field full"><label>后缀 <span class="req">*</span></label><input name="zone" value="${esc(z.zone)}" placeholder="ccwu.cc" required></div>
+        <div class="field"><label>展示名称</label><input name="name" value="${esc(z.name)}" placeholder="ccwu.cc 二级域名"></div>
+        <div class="field"><label>价格 / 元</label><input name="price" type="number" min="0" step="0.01" value="${(z.price_cents / 100).toFixed(2)}"></div>
+        <div class="field"><label>年限</label><input name="years" type="number" min="1" value="${z.years}"></div>
+        <div class="field"><label>库存</label><input name="stock" type="number" min="0" value="${z.stock}"></div>
+        <div class="field"><label>状态</label><select name="status">${option('active', '启用', z.status)}${option('disabled', '停用', z.status)}</select></div>
+        <div class="field"><label>排序</label><input name="sort" type="number" value="${z.sort}"></div>
+        <div class="field full"><label>说明</label><textarea name="description">${esc(z.description || '')}</textarea></div>
+      </div></form>`,
+      footer: '<button class="btn btn-outline" data-drawer-close>取消</button><button class="btn btn-primary" type="submit" form="domain-zone-form">保存</button>',
+      onMount: (root) => {
+        root.querySelector('#domain-zone-form').addEventListener('submit', async (event) => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          const payload = { zone: formValue(form, 'zone'), name: formValue(form, 'name'), price_cents: Math.round(Number(formValue(form, 'price') || 0) * 100), years: Number(formValue(form, 'years') || 1), stock: Number(formValue(form, 'stock') || 0), status: formValue(form, 'status'), description: formValue(form, 'description'), sort: Number(formValue(form, 'sort') || 0) };
+          try {
+            if (zone) await api(`/api/admin/domains/${zone.id}`, { method: 'PUT', body: payload });
+            else await api('/api/admin/domains', { method: 'POST', body: payload });
+            toast('域名后缀已保存', 'success'); closeDrawer(); await domainsAdminPage();
+          } catch (error) { toast(error.message, 'error'); }
+        });
+      },
+    });
+  };
+  document.querySelector('[data-new-domain]')?.addEventListener('click', () => openZone());
+  document.querySelectorAll('[data-edit-domain]').forEach((button) => button.addEventListener('click', () => openZone(zones.find((z) => String(z.id) === button.dataset.editDomain))));
+  document.querySelectorAll('[data-delete-domain]').forEach((button) => button.addEventListener('click', () => {
+    const zone = zones.find((z) => String(z.id) === button.dataset.deleteDomain);
+    confirmAction({ title: '删除后缀', message: `确认删除「${zone?.zone}」？`, label: '删除', onConfirm: async () => { await api(`/api/admin/domains/${zone.id}`, { method: 'DELETE' }); toast('已删除', 'success'); await domainsAdminPage(); } });
   }));
 }
 

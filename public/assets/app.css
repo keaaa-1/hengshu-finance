@@ -6128,3 +6128,74 @@ ol {
 .ip-item:hover { border-color: #1c1c1c; }
 .ip-item.active { background: #1c1c1c; color: #fff; border-color: #1c1c1c; }
 .ip-item em { padding: 1px 4px; border-radius: 3px; background: #ff3b30; color: #fff; font-family: var(--sans); font-size: 8px; font-style: normal; }
+
+
+.modal-card.ssh-modal { width: min(94vw, 1120px); max-width: 1120px; }
+.ssh-terminal-wrap { height: min(68vh, 680px); min-height: 420px; border: 1px solid #1e1e1e; background: #050505; overflow: hidden; }
+.ssh-terminal-wrap iframe { display: block; width: 100%; height: 100%; border: 0; background: #050505; }
+.ssh-terminal-note { margin-top: 9px; color: var(--muted); font-size: 9.5px; }
+@media (max-width: 720px) {
+  .ssh-terminal-wrap { height: 62vh; min-height: 360px; }
+}
+
+
+.config-repeater-row {
+  display: flex !important;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 9px;
+  border: 1px solid #ecece5;
+  border-radius: 10px;
+  background: #fafaf6;
+}
+.config-main { display: grid; grid-template-columns: 1fr 1fr 100px 28px; gap: 6px; align-items: center; }
+.config-range-fields { display: grid; grid-template-columns: 90px repeat(3, 1fr) 1.2fr; gap: 6px; align-items: center; }
+.config-repeater-row input, .config-repeater-row select { width: 100%; min-height: 30px; padding: 4px 7px; border: 1px solid #deded8; border-radius: 7px; background: #fff; font-size: 10px; }
+.config-range-fields input::placeholder { color: #b0b0a8; }
+@media (max-width: 680px) {
+  .config-main { grid-template-columns: 1fr 1fr; }
+  .config-range-fields { grid-template-columns: 1fr 1fr; }
+}
+
+
+.config-range { padding: 14px 16px; border: 1px solid #e8e8e1; border-radius: 12px; background: #fbfbf7; }
+.config-range-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.config-range-head strong { font-size: 13px; }
+.config-range-head span { color: var(--red, #ff3b30); font-size: 12px; font-weight: 600; }
+.config-range input[type="range"] { width: 100%; accent-color: #1c1c1c; cursor: pointer; }
+.config-range-meta { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 9.5px; margin-top: 2px; }
+.config-range-meta b { color: #1c1c1c; font-weight: 600; }
+
+
+.ssh-terminal-shell { position: relative; border: 1px solid #1b1b1b; background: #050505; }
+.ssh-terminal-bar { display: flex; align-items: center; gap: 9px; min-height: 34px; padding: 0 12px; border-bottom: 1px solid #1d1d1d; background: #0a0a0a; color: #a8a8a0; font-family: var(--mono); font-size: 9.5px; }
+.ssh-dot { width: 6px; height: 6px; border-radius: 50%; background: #ff3b30; box-shadow: 0 0 8px rgba(255,59,48,.8); }
+.ssh-terminal-target { margin-left: auto; color: #6f6f68; }
+.ssh-term-mount { height: min(64vh, 620px); min-height: 380px; padding: 12px 14px; background: #050505; overflow: hidden; }
+.ssh-term-mount .xterm { height: 100%; }
+.ssh-term-mount .xterm-viewport { background: #050505 !important; }
+.ssh-terminal-overlay { position: absolute; left: 0; right: 0; top: 34px; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: rgba(5,5,5,.94); color: #f4f3ef; }
+.ssh-terminal-overlay[hidden] { display: none !important; }
+.ssh-terminal-overlay strong { font-size: 16px; font-weight: 600; }
+.ssh-terminal-overlay span { color: #8c8c84; font-size: 10px; }
+@media (max-width: 720px) { .ssh-term-mount { height: 58vh; min-height: 320px; } }
+
+
+.domains-page { padding-bottom: 70px; }
+.domain-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; }
+.domain-card { padding: 22px; border: 1px solid #e4e4dc; border-radius: 18px; background: #fff; }
+.domain-card-head { display: flex; justify-content: space-between; gap: 14px; align-items: flex-start; }
+.domain-card h2 { font-size: 26px; margin: 5px 0 8px; }
+.domain-card > p { min-height: 34px; color: var(--muted); font-size: 12px; line-height: 1.6; margin-bottom: 16px; }
+.domain-input-row { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid #1c1c1c; border-radius: 10px; font-family: var(--mono); font-size: 13px; }
+.domain-input-row span { color: #999; }
+.domain-input-row input { flex: 1; min-width: 0; border: 0; outline: none; font: inherit; color: #1c1c1c; background: transparent; }
+.domain-input-row strong { font-weight: 600; white-space: nowrap; }
+.domain-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+.domain-card-foot strong { font-size: 22px; }
+.domain-card-foot span { color: var(--muted); font-size: 10px; }
+.domain-success { padding: 8px 0; }
+.domain-success strong { display: block; font-size: 22px; margin-bottom: 7px; }
+.domain-success p { color: var(--muted); font-size: 11px; line-height: 1.7; margin-bottom: 14px; }
+@media (max-width: 760px) { .domain-grid { grid-template-columns: 1fr; } }

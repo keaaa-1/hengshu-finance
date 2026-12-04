@@ -20,6 +20,8 @@ GitHub：**<https://github.com/keaaa-1/hengshu-finance>**
 
 ![客户服务详情](screenshots/service-detail.png)
 
+![二级域名](screenshots/domains.png)
+
 ![客服会话](screenshots/support-chat.png)
 
 ---
@@ -37,8 +39,10 @@ GitHub：**<https://github.com/keaaa-1/hengshu-finance>**
 - 周期售价：每台机器可配置按天、按月、按年周期，周期价格独立。
 - 订单结算：购买时长、数量、优惠码、活动自动匹配、服务端重新计算金额。
 - 演示支付：支付后创建服务、发票、到期时间，扣减库存，更新订单状态。
-- 服务详情：客户点击「我的服务」进入详情页，可查看订单号、IP、CPU、内存、硬盘、带宽、系统、登录用户名与密码。
-- 服务控制：重启、关机、重装系统、运行命令与 WebSSH；内网 IP 会明确提示无法远程操作。
+- 服务详情：客户点击「我的服务」进入详情页，可查看订单号、IP 列表、CPU、内存、硬盘、带宽、系统、登录用户名与密码。
+- 二级域名：`/domains`，选择后缀、输入前缀，注册后生成域名记录与发票。
+- 服务控制：重启、关机、重装系统、运行命令与 SSH 联机；内网 IP 会明确提示无法远程操作。
+- 配置拖动条：带宽、流量、硬盘可设置范围、步长、单位与每档加价，前台拖动实时改价。
 - 客服：站内浮窗支持人工回复、AI API、邮箱与电话。
 - 用户中心：我的服务、服务详情、订单、账单 / 发票下载、自动续费开关、账户资料、密码修改。
 - 站点模板：多套站点主题，可在后台启用并立即影响商城首屏。
@@ -47,7 +51,8 @@ GitHub：**<https://github.com/keaaa-1/hengshu-finance>**
 
 - 概览：本月收入、待支付订单、运行中服务、库存、7 天收入图、最近订单、低库存、即将到期、机型排行。
 - 机器与库存：新增 / 编辑 / 删除机器，配置 IP 池、规格、分组、上游供应商、可修改项、周期售价、库存、上架状态、推荐位。
-- 机器控制：每台机器可独立开启“允许客户重启”和“允许客户执行命令”。
+- 机器控制：每台机器可独立开启“允许客户重启 / 关机 / 重装”和“允许客户执行命令”。
+- 二级域名：后台维护后缀、价格、年限与库存。
 - 商品分组：两级分组，例如 `云服务器 → 香港云服务器`。
 - 订单：按状态筛选、搜索、查看详情、标记已支付、取消、退款、推送上游。
 - 账单发票：订单支付后自动生成。
@@ -57,6 +62,7 @@ GitHub：**<https://github.com/keaaa-1/hengshu-finance>**
 - 模板中心：站点模板、邮件模板、短信模板、机器预设。
 - 通知设置：Resend / SendGrid / Mailgun API、短信 HTTP 接口、发送测试、发送记录。
 - 客服支持：前台浮窗、人工会话、AI 接口（OpenAI 兼容）、邮箱与电话。
+- 支付接口：易支付 / 官方接口 / MPay。
 - 支付接口：后台配置易支付 / 官方接口 / MPay，支持异步回调自动交付。
 - 上下游配置：上游供应商 / 下游代理，支持“魔方财务”类型与自定义 HTTP 接口，支持连通测试、商品同步、订单推送。
 - 异步任务：客户重启 / 命令任务进入队列，服务器 agent 轮询执行并回报；后台可查看 token、接入命令与结果。
@@ -319,24 +325,24 @@ https://你的域名/api/payments/notify/接口标识
 - **邮件 / 短信模板**：支持变量 `{{name}}`、`{{order_no}}`、`{{product_name}}`、`{{total}}`、`{{cycle}}`、`{{expires_at}}`。
 - **机器预设**：用于新增机器时快速填充规格、配置项和周期。
 
-### 4.8 服务详情与 WebSSH
+### 4.8 服务详情与 SSH 联机
 
 客户在「我的服务」点击服务卡片进入详情页，可看到：
 
 - 订单号、IP、CPU、内存、硬盘、带宽、系统、SSH 端口
 - 登录用户名 / 登录密码
 - 重启、关机、重装系统、运行命令
-- WebSSH 浏览器终端
+- 黑底白字 SSH 联机终端（窗口内嵌）
 
 后台新增机器时可以填写登录用户名、登录密码和默认系统，支付创建服务时会复制到服务记录。客户只看到自己的凭据。
 
-WebSSH 使用独立部署的 [cmliu/CF-Workers-WebSSH](https://github.com/cmliu/CF-Workers-WebSSH)：
+SSH 联机底层使用独立部署的 [cmliu/CF-Workers-WebSSH](https://github.com/cmliu/CF-Workers-WebSSH)，前台不再跳转外部页面，而是在 IDC 服务详情内嵌终端：
 
 ```text
 https://ssh.hengshu.ccwu.cc
 ```
 
-主 Worker 通过 `WEBSSH_KEY` 生成带访问密钥的终端链接，服务详情页只对公网 IP 显示 WebSSH。内网 IP 会提示：
+主 Worker 通过 `WEBSSH_KEY` 生成连接凭据；浏览器端使用 xterm.js 直连网关，失败自动重试最多 3 次，第 3 次失败后停止。内网 IP 会提示：
 
 ```text
 若 IP 是内网 IP，无法进行操作，请自行通过 SSH 连接
@@ -368,6 +374,7 @@ https://ssh.hengshu.ccwu.cc
 │  ├─ 0004_service_controls.sql # 服务控制 / 异步任务
 │  ├─ 0007_service_credentials.sql # 登录凭据 / 关机 / 重装
 │  ├─ 0008_support_chat.sql    # 内置客服
+│  ├─ 0009_domains.sql         # 二级域名
 │  ├─ 0005_control_seed.sql  # 控制权限补充
 │  └─ 0006_payment_channels.sql # 支付接口
 ├─ public/
@@ -389,6 +396,8 @@ https://ssh.hengshu.ccwu.cc
 │  ├─ connectors.js          # 魔方财务 / 自定义 HTTP 适配
 │  ├─ payments.js            # 支付接口、签名与回调交付
 │  ├─ support.js             # 客服会话 / AI 回复
+│  ├─ credentials.js         # 登录密码池与分配
+│  ├─ domains.js             # 二级域名售卖
 │  ├─ md5.js                 # 支付 MD5 签名
 │  └─ api/
 │     ├─ public.js           # 前台 + 用户 API
@@ -424,6 +433,8 @@ https://ssh.hengshu.ccwu.cc
 | `support_conversations` | 客服会话 |
 | `support_messages` | 客服消息 |
 | `support_settings` | 客服开关 / AI / 邮箱 / 电话 |
+| `domain_zones` | 可售二级域名后缀、价格与库存 |
+| `domain_registrations` | 已注册二级域名与到期时间 |
 | `suppliers` | 上游 / 下游供应商与 API 配置 |
 | `upstream_products` | 同步到的上游商品缓存 |
 | `notifications` | 邮件 / 短信发送记录 |
