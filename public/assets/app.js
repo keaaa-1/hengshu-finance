@@ -1274,10 +1274,10 @@ async function renderDomains() {
     <div class="domain-card-head"><div><span class="section-kicker">二级域名</span><h2>${esc(zone.name || zone.zone)}</h2></div><span class="status-pill success">${zone.stock} 个库存</span></div>
     <p>${esc(zone.description || '输入前缀即可注册，按年计费。')}</p>
     <div class="domain-input-row"><span>.</span><input name="prefix" placeholder="yourname" pattern="[a-z0-9][a-z0-9-]*" maxlength="40" required><strong>.${esc(zone.zone)}</strong></div>
-    <div class="domain-card-foot"><div><strong>${money(zone.price_cents)}</strong><span>/ ${zone.years} 年</span></div><button class="btn btn-primary" type="submit">立即注册 ${icon('arrowRight', 13)}</button></div>
+    <div class="domain-card-foot"><div><strong>${money(zone.price_cents)}</strong><span>/ ${zone.years} 年</span></div><button class="btn btn-primary" type="submit" ${zone.cf_ready ? '' : 'disabled'}>${zone.cf_ready ? `立即注册 ${icon('arrowRight', 13)}` : '暂未配置 DNS'}</button></div>
   </form>`).join('');
   const content = `<div class="container domains-page">
-    <section class="page-hero compact"><span class="section-kicker">DOMAIN / 二级域名</span><h1>给项目一个短名字</h1><p>选择后缀，输入前缀，注册后立即生成域名记录与发票。</p></section>
+    <section class="page-hero compact"><span class="section-kicker">DOMAIN / 二级域名</span><h1>给项目一个短名字</h1><p>选择后缀，输入前缀，注册后自动创建 Cloudflare DNS 记录、订单与发票。</p></section>
     <div class="domain-grid">${cards || '<div class="empty-state"><h3>暂时没有可售后缀</h3><p>管理员添加后缀后会显示在这里。</p></div>'}</div>
   </div>`;
   renderShell(content);

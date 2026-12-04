@@ -45,7 +45,7 @@ export async function handleDomainsAdmin(request, db, user, path) {
 
 async function publicZones(db) {
   const { results } = await db
-    .prepare("SELECT id, zone, name, price_cents, years, stock, description FROM domain_zones WHERE status = 'active' ORDER BY sort ASC, id ASC")
+    .prepare("SELECT id, zone, name, price_cents, years, stock, description, CASE WHEN cf_zone_id IS NOT NULL AND cf_zone_id != '' AND cf_api_token IS NOT NULL AND cf_api_token != '' AND dns_content IS NOT NULL AND dns_content != '' THEN 1 ELSE 0 END AS cf_ready FROM domain_zones WHERE status = 'active' ORDER BY sort ASC, id ASC")
     .all();
   return ok({ zones: results || [] });
 }
@@ -70,6 +70,11 @@ function zoneInput(body) {
     status: body.status === 'disabled' ? 'disabled' : 'active',
     description: str(body.description, 300) || null,
     sort: Number(body.sort || 0),
+    cf_zone_id: str(body.cf_zone_id, 100) || null,
+    cf_api_token: str(body.cf_api_token, 500) || null,
+    dns_type: ['A', 'AAAA', 'CNAME'].includes(body.dns_type) ? body.dns_type : 'A',
+    dns_content: str(body.dns_content, 200) || null,
+    dns_proxied: body.dns_proxied ? 1 : 0,
   };
 }
 
@@ -77,8 +82,8 @@ async function createZone(db, request, user) {
   const data = zoneInput(await readJson(request));
   try {
     const result = await db
-      .prepare('INSERT INTO domain_zones (zone, name, price_cents, years, stock, status, description, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(data.zone, data.name, data.price_cents, data.years, data.stock, data.status, data.description, data.sort)
+      .prepare('INSERT INTO domain_zones (zone, name, price_cents, years, stock, status, description, sort, cf_zone_id, cf_api_token, dns_type, dns_content, dns_proxied) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(data.zone, data.name, data.price_cents, data.years, data.stock, data.status, data.description, data.sort, data.cf_zone_id, data.cf_api_token, data.dns_type, data.dns_content, data.dns_proxied)
       .run();
     return ok({ id: result.meta.last_row_id }, 201);
   } catch (error) {
@@ -92,8 +97,8 @@ async function updateZone(db, request, user, id) {
   if (!existing) throw new HttpError('域名后缀不存在', 404);
   const data = zoneInput(await readJson(request));
   await db
-    .prepare('UPDATE domain_zones SET zone = ?, name = ?, price_cents = ?, years = ?, stock = ?, status = ?, description = ?, sort = ? WHERE id = ?')
-    .bind(data.zone, data.name, data.price_cents, data.years, data.stock, data.status, data.description, data.sort, id)
+    .prepare('UPDATE domain_zones SET zone = ?, name = ?, price_cents = ?, years = ?, stock = ?, status = ?, description = ?, sort = ?, cf_zone_id = ?, cf_api_token = ?, dns_type = ?, dns_content = ?, dns_proxied = ? WHERE id = ?')
+    .bind(data.zone, data.name, data.price_cents, data.years, data.stock, data.status, data.description, data.sort, data.cf_zone_id, data.cf_api_token, data.dns_type, data.dns_content, data.dns_proxied, id)
     .run();
   return ok({});
 }
@@ -113,9 +118,13 @@ async function registerDomain(db, request) {
   if (RESERVED.has(prefix)) throw new HttpError('该前缀为系统保留，请换一个', 422);
   if (zone.stock <= 0) throw new HttpError('该后缀库存不足', 409);
   const fqdn = `${prefix}.${zone.zone}`;
+  if (!zone.cf_zone_id || !zone.cf_api_token || !zone.dns_content) {
+    throw new HttpError('该后缀还没有配置 Cloudflare API，无法自动解析，请联系管理员', 422);
+  }
   const exists = await db.prepare('SELECT id FROM domain_registrations WHERE fqdn = ?').bind(fqdn).first();
   if (exists) throw new HttpError('该域名已被注册', 409);
 
+  const cfRecordId = await createDnsRecord(zone, fqdn);
   const no = orderNo();
   const expires = addDuration(new Date(), 'year', Number(zone.years || 1));
   const total = Number(zone.price_cents || 0);
@@ -134,9 +143,31 @@ async function registerDomain(db, request) {
     .bind(invoice, no, user.id, fqdn, total)
     .run();
   await db
-    .prepare('INSERT INTO domain_registrations (fqdn, zone_id, prefix, user_id, order_no, status, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .bind(fqdn, zone.id, prefix, user.id, no, 'active', expires)
+    .prepare('INSERT INTO domain_registrations (fqdn, zone_id, prefix, user_id, order_no, status, expires_at, cf_record_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(fqdn, zone.id, prefix, user.id, no, 'active', expires, cfRecordId)
     .run();
   await db.prepare('UPDATE domain_zones SET stock = stock - 1 WHERE id = ? AND stock > 0').bind(zone.id).run();
   return ok({ order_no: no, fqdn, total_cents: total, expires_at: expires }, 201);
+}
+
+
+async function createDnsRecord(zone, fqdn) {
+  const response = await fetch(`https://api.cloudflare.com/client/v4/zones/${encodeURIComponent(zone.cf_zone_id)}/dns_records`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${zone.cf_api_token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      type: zone.dns_type || 'A',
+      name: fqdn,
+      content: zone.dns_content,
+      proxied: !!zone.dns_proxied,
+      ttl: 1,
+    }),
+    signal: AbortSignal.timeout?.(15000),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.success) {
+    const message = data.errors?.[0]?.message || `Cloudflare API HTTP ${response.status}`;
+    throw new HttpError(`Cloudflare DNS 创建失败：${message}`, 502);
+  }
+  return data.result?.id || null;
 }

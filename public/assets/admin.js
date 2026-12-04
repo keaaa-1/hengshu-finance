@@ -435,7 +435,7 @@ async function dashboardPage() {
     <div class="admin-grid">
       <section class="panel">
         <div class="panel-head"><h2>最近订单</h2><a href="/admin/orders" class="link-arrow" style="font-size:9px">全部</a></div>
-        <div class="data-table-wrap"><table class="data-table"><thead><tr><th>订单</th><th>产品</th><th>金额</th><th>状态</th><th>日期</th></tr></thead><tbody>${recent || `<tr><td colspan="5">${empty('还没有订单')}</td></tr>`}</tbody></table></div>
+        <div class="data-table-wrap"><table class="data-table"><thead><tr><th>订单</th><th>产品</th><th>金额</th><th>状态</th><th>日期</th></tr></thead><tbody>${recent || `<tr><td colspan="6">${empty('还没有订单')}</td></tr>`}</tbody></table></div>
       </section>
       <div style="display:grid;gap:18px">
         <section class="panel">
@@ -1860,14 +1860,15 @@ async function domainsAdminPage() {
       <td><span class="strong">${esc(z.zone)}</span><div class="mono" style="color:var(--muted);font-size:10px">${esc(z.name)}</div></td>
       <td class="num">${money(z.price_cents)}<span class="sub">/ ${z.years} 年</span></td>
       <td class="num">${z.stock}</td>
+      <td>${z.cf_zone_id && z.cf_api_token && z.dns_content ? '<span class="status-pill success">CF 已配置</span>' : '<span class="status-pill warning">未配置 CF API</span>'}</td>
       <td>${statusPill(z.status)}</td>
       <td><div class="actions"><button data-edit-domain="${z.id}">编辑</button><button data-delete-domain="${z.id}">删除</button></div></td>
     </tr>`).join('');
   setContent(`
     ${pageHead('二级域名', '配置可售卖的后缀、价格和库存。前台客户输入前缀后即可注册。', `<button class="btn btn-primary" data-new-domain>${icon('plus', 13)} 新增后缀</button>`, 'DOMAINS / SUBDOMAIN')}
-    <div class="notice-box info">${icon('globe', 14)}<div>当前按年售卖；客户在前台提交前缀后即时创建域名记录和发票。已注册 ${data.registrations || 0} 个二级域名。</div></div>
-    <div class="panel"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>后缀</th><th>价格</th><th>库存</th><th>状态</th><th>操作</th></tr></thead><tbody>
-      ${rows || `<tr><td colspan="5">${empty('还没有可售后缀', '点击右上角添加一个二级域名后缀。')}</td></tr>`}
+    <div class="notice-box info">${icon('globe', 14)}<div>当前按年售卖；客户提交前缀后通过 Cloudflare API 自动创建 DNS 解析，并生成订单和发票。已注册 ${data.registrations || 0} 个二级域名。</div></div>
+    <div class="panel"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>后缀</th><th>价格</th><th>库存</th><th>CF API</th><th>状态</th><th>操作</th></tr></thead><tbody>
+      ${rows || `<tr><td colspan="6">${empty('还没有可售后缀', '点击右上角添加一个二级域名后缀。')}</td></tr>`}
     </tbody></table></div><div class="panel-foot"><span>${zones.length} 个后缀</span><span>SUBDOMAIN</span></div></div>
   `);
   const openZone = (zone = null) => {
@@ -1884,6 +1885,12 @@ async function domainsAdminPage() {
         <div class="field"><label>库存</label><input name="stock" type="number" min="0" value="${z.stock}"></div>
         <div class="field"><label>状态</label><select name="status">${option('active', '启用', z.status)}${option('disabled', '停用', z.status)}</select></div>
         <div class="field"><label>排序</label><input name="sort" type="number" value="${z.sort}"></div>
+        <div class="form-section-title full">CLOUDFLARE DNS / 自动解析</div>
+        <div class="field"><label>Zone ID</label><input name="cf_zone_id" value="${esc(z.cf_zone_id || '')}" placeholder="Cloudflare Zone ID"></div>
+        <div class="field"><label>API Token</label><input name="cf_api_token" type="password" value="${esc(z.cf_api_token || '')}" placeholder="Zone.DNS Edit 权限"></div>
+        <div class="field"><label>记录类型</label><select name="dns_type">${option('A', 'A', z.dns_type)}${option('AAAA', 'AAAA', z.dns_type)}${option('CNAME', 'CNAME', z.dns_type)}</select></div>
+        <div class="field"><label>解析目标</label><input name="dns_content" value="${esc(z.dns_content || '')}" placeholder="服务器 IP 或 CNAME 目标"></div>
+        <label class="inline-check full"><input type="checkbox" name="dns_proxied" ${z.dns_proxied ? 'checked' : ''}> 开启 Cloudflare 代理</label>
         <div class="field full"><label>说明</label><textarea name="description">${esc(z.description || '')}</textarea></div>
       </div></form>`,
       footer: '<button class="btn btn-outline" data-drawer-close>取消</button><button class="btn btn-primary" type="submit" form="domain-zone-form">保存</button>',
@@ -1891,7 +1898,7 @@ async function domainsAdminPage() {
         root.querySelector('#domain-zone-form').addEventListener('submit', async (event) => {
           event.preventDefault();
           const form = event.currentTarget;
-          const payload = { zone: formValue(form, 'zone'), name: formValue(form, 'name'), price_cents: Math.round(Number(formValue(form, 'price') || 0) * 100), years: Number(formValue(form, 'years') || 1), stock: Number(formValue(form, 'stock') || 0), status: formValue(form, 'status'), description: formValue(form, 'description'), sort: Number(formValue(form, 'sort') || 0) };
+          const payload = { zone: formValue(form, 'zone'), name: formValue(form, 'name'), price_cents: Math.round(Number(formValue(form, 'price') || 0) * 100), years: Number(formValue(form, 'years') || 1), stock: Number(formValue(form, 'stock') || 0), status: formValue(form, 'status'), description: formValue(form, 'description'), sort: Number(formValue(form, 'sort') || 0), cf_zone_id: formValue(form, 'cf_zone_id'), cf_api_token: formValue(form, 'cf_api_token'), dns_type: formValue(form, 'dns_type'), dns_content: formValue(form, 'dns_content'), dns_proxied: checked(form, 'dns_proxied') };
           try {
             if (zone) await api(`/api/admin/domains/${zone.id}`, { method: 'PUT', body: payload });
             else await api('/api/admin/domains', { method: 'POST', body: payload });
