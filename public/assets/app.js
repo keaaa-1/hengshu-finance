@@ -1278,7 +1278,7 @@ async function renderDomains() {
   </form>`).join('');
   const content = `<div class="container domains-page">
     <section class="page-hero compact"><span class="section-kicker">DOMAIN / 二级域名</span><h1>给项目一个短名字</h1><p>选择后缀，输入前缀，注册后立即生成域名记录与发票。</p></section>
-    <div class="domain-grid">${cards || empty('暂时没有可售后缀', '管理员添加后缀后会显示在这里。')}</div>
+    <div class="domain-grid">${cards || '<div class="empty-state"><h3>暂时没有可售后缀</h3><p>管理员添加后缀后会显示在这里。</p></div>'}</div>
   </div>`;
   renderShell(content);
   document.querySelectorAll('[data-domain-zone]').forEach((form) => {
